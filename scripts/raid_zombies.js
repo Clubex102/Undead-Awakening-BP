@@ -1,5 +1,6 @@
 import { world, system, GameMode, EquipmentSlot } from "@minecraft/server";
 import * as MC from "@minecraft/server";
+import { t, tr } from "./i18n.js";
 
 const RAID_ITEM_ID = "udaw:raid_bottle";
 const RAID_SCAN_RANGE = 120;
@@ -25,7 +26,14 @@ const INFANTRY_WEIGHTS = [7, 1, 2];
 const SPECIALIST_UNITS = [ZOMBIE_MINER, ZOMBIE_WC, ZOMBIE_IGNITER, PL_ZOMBIE, ZOMBIE_SHOVEL];
 const SPECIALIST_WEIGHTS = [12, 12, 2, 8, 8];
 const ELITE_UNITS = [PILLAGER_ZOMBIE, VINDICATOR_ZOMBIE];
-const CARDINAL_DIRECTIONS = ["NORTE", "SUR", "ESTE", "OESTE"];
+// Direcciones cardinales: la clave interna (EN) se usa para la logica,
+// la clave de traduccion se usa para mostrar el nombre localizado.
+const CARDINAL_DIRECTIONS = [
+    { id: "NORTE", key: "udaw.direction.norte" },
+    { id: "SUR", key: "udaw.direction.sur" },
+    { id: "ESTE", key: "udaw.direction.este" },
+    { id: "OESTE", key: "udaw.direction.oeste" },
+];
 
 const DEATH_INFANTRY_UNITS = [ZOMBIE_COMUN, ZOMBIE_RANGE, ZOMBIE_LANCE, PILLAGER_ZOMBIE, VINDICATOR_ZOMBIE];
 const DEATH_INFANTRY_WEIGHTS = [5, 1, 2, 3, 3];
@@ -42,19 +50,19 @@ const FIRE_RESISTANCE_TICKS = 200;
 let cavalrySeq = 0;
 
 const WAVE_COMPLETE_MESSAGES = [
-    "§a§lThe darkness recedes... but not for long.",
-    "§a§lYou survived... this is only the beginning.",
-    "§a§lThe dead fall... more will come.",
-    "§a§lA brief breath in hell.",
-    "§a§lThe army of the dead regroups..."
+    "udaw.raid.wavecomplete.1",
+    "udaw.raid.wavecomplete.2",
+    "udaw.raid.wavecomplete.3",
+    "udaw.raid.wavecomplete.4",
+    "udaw.raid.wavecomplete.5"
 ];
 
 const DEATH_WAVE_COMPLETE_MESSAGES = [
-    "§4§lStill alive? IMPOSSIBLE!",
-    "§4§lThe abyss roars... this is not over!",
-    "§4§lThe damned never rest! Get ready!",
-    "§4§lYou saw hell and are still standing!",
-    "§4§lThe nightmare grows stronger!"
+    "udaw.raid.wavecomplete.death.1",
+    "udaw.raid.wavecomplete.death.2",
+    "udaw.raid.wavecomplete.death.3",
+    "udaw.raid.wavecomplete.death.4",
+    "udaw.raid.wavecomplete.death.5"
 ];
 
 const TELEPORT_THRESHOLD = 45;
@@ -71,7 +79,9 @@ try {
                 customCommandRegistry.registerCommand(
                     {
                         name: "udaw:cavalry",
-                        description: "Invoca caballeros de la muerte (cantidad opcional).",
+                        // Bedrock resuelve la descripcion automaticamente con la
+                        // clave "commands.<namespace>.<comando>.description".
+                        description: "commands.udaw.cavalry.description",
                         permissionLevel: MC.CommandPermissionLevel.Any,
                         cheatsRequired: false,
                         optionalParameters: [
@@ -80,13 +90,19 @@ try {
                     },
                     (origin, count) => {
                         try {
-                            const source = origin?.initiator ?? origin?.sourceEntity;
+                            const source = origin?.initiator ?? origin.sourceEntity;
                             if (!source || source.typeId !== "minecraft:player") {
-                                return { status: MC.CustomCommandStatus.Failure, message: "Solo lo puede usar un jugador." };
+                                return {
+                                    status: MC.CustomCommandStatus.Failure,
+                                    message: t("udaw.command.cavalry.only_player"),
+                                };
                             }
                             const amount = Math.max(1, Math.min(Number(count) || 1, 20));
                             system.run(() => spawnCavalryTest(source, amount));
-                            return { status: MC.CustomCommandStatus.Success, message: `Invocando ${amount} caballero(s).` };
+                            return {
+                                status: MC.CustomCommandStatus.Success,
+                                message: t("udaw.command.cavalry.invoking", amount),
+                            };
                         } catch {
                             return { status: MC.CustomCommandStatus.Failure };
                         }
@@ -110,7 +126,7 @@ const state = {
     lastBroadcastTick: 0,
     lastRemainingCount: -1,
     killCounter: 0,
-    currentDirection: "",
+    currentDirection: { id: "NORTE", key: "udaw.direction.norte" },
     playerDied: false,
     deathMode: false,
     lastKillTick: 0,
@@ -252,12 +268,17 @@ function getDeathWaveCounts(player) {
 
 function getDirectionVector(dir) {
     switch (dir) {
-        case "NORTE": return { x: 0, z: -1 };
         case "SUR": return { x: 0, z: 1 };
         case "ESTE": return { x: 1, z: 0 };
         case "OESTE": return { x: -1, z: 0 };
         default: return { x: 0, z: -1 };
     }
+}
+
+/** Devuelve el objeto de traduccion de una direccion cardinal. */
+function directionKey(dir) {
+    const found = CARDINAL_DIRECTIONS.find((d) => d.id === dir);
+    return found ? found.key : "udaw.direction.norte";
 }
 
 function makePersistent(entity) {
@@ -417,13 +438,13 @@ function spawnCavalryTest(player, count) {
     const amount = Math.max(1, Math.min(count || 1, 20));
     let spawned = 0;
     for (let i = 0; i < amount; i++) {
-        const dirVec = getDirectionVector(CARDINAL_DIRECTIONS[i % CARDINAL_DIRECTIONS.length]);
+        const dirVec = getDirectionVector(CARDINAL_DIRECTIONS[i % CARDINAL_DIRECTIONS.length].id);
         const horse = spawnCavalryZombie(dimension, base, dirVec);
         if (horse) spawned++;
     }
     const text = spawned > 0
-        ? `§6§l[CAVALIER] §aSe invocaron ${spawned} caballeros de la muerte.`
-        : "§6§l[CAVALIER] §cNo se pudieron invocar.";
+        ? t("udaw.cavalry.spawned", spawned)
+        : t("udaw.cavalry.failed");
     try { player.sendMessage(text); } catch {}
 }
 
@@ -448,8 +469,8 @@ function broadcastRemaining(player) {
         const remaining = state.livingInWave.size;
         if (remaining <= 0) return;
         const text = state.deathMode
-            ? `§4§l§k¡§r §4§lQuedan ${remaining} almas condenadas... §k¡§r`
-            : `§4§lQuedan ${remaining} muertos vivientes...`;
+            ? t("udaw.raid.remaining.death", remaining)
+            : t("udaw.raid.remaining", remaining);
         player?.sendMessage(text);
         for (const p of getNearbyPlayers(player)) {
             try { if (p.id === player?.id) continue; p.sendMessage(text); } catch {}
@@ -504,7 +525,7 @@ function refreshLivingSet() {
                 state.waveSpawned = Math.max(0, state.waveSpawned - 1);
                 if (maybeLast) {
                     const p = getAnnouncePlayer();
-                    if (p) announce(p, "§7§lUn muerto se ha desvanecido... la oleada continúa.");
+                    if (p) announce(p, t("udaw.raid.faded"));
                 }
             }
         }
@@ -521,7 +542,7 @@ function refreshZombiePositions() {
         const player = state.player;
         const dim = player.dimension;
         const playerLoc = player.location;
-        const directionVec = getDirectionVector(state.currentDirection);
+        const directionVec = getDirectionVector(state.currentDirection.id);
         let teleported = 0;
 
         for (const entityId of state.livingInWave) {
@@ -605,33 +626,33 @@ function finishRaid(player) {
     if (player && isEntityValid(player)) {
         giveBasicRewards(player);
         if (wasDeathMode) {
-            player.sendMessage("§4§l☠ §6§lTHE KING RECOGNIZES YOUR COURAGE §4§l☠");
-            player.sendMessage("§cYou endured the storm. Take your reward, warrior.");
-            player.sendMessage("§6—— §fCombat reward delivered §6——");
+            player.sendMessage(t("udaw.raid.rewards.death.title"));
+            player.sendMessage(t("udaw.raid.rewards.death.body"));
+            player.sendMessage(t("udaw.raid.rewards.death.delivered"));
         } else {
-            player.sendMessage("§6§lTHE KING HAS SEEN YOUR BRAVERY");
-            player.sendMessage("§eTake these supplies, hero. The fight continues.");
-            player.sendMessage("§e—— §fBasic reward delivered §e——");
+            player.sendMessage(t("udaw.raid.rewards.normal.title"));
+            player.sendMessage(t("udaw.raid.rewards.normal.body"));
+            player.sendMessage(t("udaw.raid.rewards.normal.delivered"));
         }
 
         if (wasDeathMode || !died) {
             giveBonusRewards(player);
             if (wasDeathMode) {
-                player.sendMessage("§4§l✦ §6§lHONOR OF WAR §4§l✦");
-                player.sendMessage("§6The King rewards your effort on the battlefield.");
-                player.sendMessage("§6—— §fWar booty delivered §6——");
+                player.sendMessage(t("udaw.raid.rewards.war.title"));
+                player.sendMessage(t("udaw.raid.rewards.war.body"));
+                player.sendMessage(t("udaw.raid.rewards.war.delivered"));
             } else {
-                player.sendMessage("§b§l✦ IMMORTAL REWARD ✦");
-                player.sendMessage("§bYou resisted without falling... the King honors you.");
-                player.sendMessage("§b—— §fSurvival bonus delivered §b——");
+                player.sendMessage(t("udaw.raid.rewards.immortal.title"));
+                player.sendMessage(t("udaw.raid.rewards.immortal.body"));
+                player.sendMessage(t("udaw.raid.rewards.immortal.delivered"));
             }
         }
 
         if (wasDeathMode && !died) {
             giveDeathSurvivalBonus(player);
-            player.sendMessage("§4§l✦ §c§lUNYIELDING SOUL §4§l✦");
-            player.sendMessage("§cNot even the abyss could break you. The King recognizes your strength.");
-            player.sendMessage("§c—— §fSupreme bonus delivered §c——");
+            player.sendMessage(t("udaw.raid.rewards.soul.title"));
+            player.sendMessage(t("udaw.raid.rewards.soul.body"));
+            player.sendMessage(t("udaw.raid.rewards.soul.delivered"));
         }
     }
 
@@ -669,7 +690,7 @@ function advanceRaid(player) {
     if (!isEntityValid(player)) return;
 
     if (state.active) {
-        announce(player, "§c§lThe night is not over yet. Survive!");
+        announce(player, t("udaw.raid.active"));
         return;
     }
 
@@ -683,12 +704,12 @@ function advanceRaid(player) {
     try { player.runCommand("gamerule doMobSpawning false"); } catch {}
 
     if (state.deathMode) {
-        broadcastMessage(player, "§4§l☠ THE APOCALYPSE HAS BEGUN ☠");
-        broadcastMessage(player, "§cThe very horrors of the abyss emerge!");
-        broadcastMessage(player, "§4§k¡§r §4NO ESCAPE! §k¡§r");
+        broadcastMessage(player, t("udaw.raid.start.death.title"));
+        broadcastMessage(player, t("udaw.raid.start.death.body"));
+        broadcastMessage(player, t("udaw.raid.start.death.noescape"));
     } else {
-        broadcastMessage(player, "§4§l☠ THE DEAD RISE ☠");
-        broadcastMessage(player, "§cThe air grows putrid... something approaches!");
+        broadcastMessage(player, t("udaw.raid.start.normal.title"));
+        broadcastMessage(player, t("udaw.raid.start.normal.body"));
     }
 
     system.runTimeout(() => {
@@ -708,7 +729,7 @@ function completeWave(player) {
 
     const maxWave = state.deathMode ? 6 : 5;
     const completeMsgs = state.deathMode ? DEATH_WAVE_COMPLETE_MESSAGES : WAVE_COMPLETE_MESSAGES;
-    if (announcer) broadcastMessage(announcer, randomChoice(completeMsgs));
+    if (announcer) broadcastMessage(announcer, t(randomChoice(completeMsgs)));
 
     if (state.waveIndex >= maxWave) {
         finishRaid(announcer || player);
@@ -721,8 +742,8 @@ function completeWave(player) {
 
     if (announcer) {
         const text = state.deathMode
-            ? "§4§lNext wave in 30s... PRAY! §k¡§r"
-            : "§6§lNext wave in 30s... get ready!";
+            ? t("udaw.raid.nextwave.death")
+            : t("udaw.raid.nextwave");
         broadcastMessage(announcer, text);
     }
 
@@ -746,7 +767,6 @@ function startWave(player, waveNumber) {
     const counts = isDeath ? getDeathWaveCounts(player)[waveNumber] : getWaveCounts(player)[waveNumber];
 
     state.currentDirection = randomChoice(CARDINAL_DIRECTIONS);
-
     state.active = true;
     state.player = player;
     state.playerId = player.id;
@@ -763,18 +783,19 @@ function startWave(player, waveNumber) {
     state.zombiesDespawned = false;
     state.missingSince = {};
 
-    const directionVec = getDirectionVector(state.currentDirection);
+    const directionVec = getDirectionVector(state.currentDirection.id);
+    const dirName = tr(state.currentDirection.key);
 
     try { dimension.playSound("horde", base, { volume: 2, maxDistance: 120 }); } catch {}
 
     if (isDeath) {
-        broadcastMessage(player, `§4§l§k¡§r §4§l★ WAVE ${waveNumber} ★ §k¡§r`);
-        broadcastMessage(player, `§c§lTHE DAMNED RUSH FROM THE ${state.currentDirection}!`);
-        broadcastMessage(player, "§4§lNO MERCY! NO ESCAPE!");
+        broadcastMessage(player, t("udaw.raid.wave.death", waveNumber));
+        broadcastMessage(player, t("udaw.raid.wave.condemned", dirName));
+        broadcastMessage(player, t("udaw.raid.wave.mercy"));
     } else {
-        broadcastMessage(player, `§4§l★ WAVE ${waveNumber} ★`);
-        broadcastMessage(player, `§c§lTHE DEAD COME FROM THE ${state.currentDirection}`);
-        broadcastMessage(player, "§4Get ready or be devoured!");
+        broadcastMessage(player, t("udaw.raid.wave.normal", waveNumber));
+        broadcastMessage(player, t("udaw.raid.wave.from", dirName));
+        broadcastMessage(player, t("udaw.raid.wave.prepare"));
     }
 
     const register = (entity) => {
@@ -880,8 +901,8 @@ function scheduleCountdown(player, totalSeconds) {
                         const announcer = getAnnouncePlayer();
                         if (!state.active || !announcer) return;
                         const text = state.deathMode
-                            ? (sec > 5 ? `§4§lThe end approaches! ${sec}s...` : `§4§l§k¡§r §4§l${sec}! §k¡§r`)
-                            : (sec > 5 ? `§c§lThe terror returns in ${sec}s...` : `§4§l${sec}...`);
+                            ? (sec > 5 ? t("udaw.raid.countdown.death.far", sec) : t("udaw.raid.countdown.death.near", sec))
+                            : (sec > 5 ? t("udaw.raid.countdown.normal.far", sec) : t("udaw.raid.countdown.normal.near", sec));
                         announce(announcer, text);
                         for (const p of getNearbyPlayers(announcer)) {
                             try { if (p.id === announcer.id) continue; p.sendMessage(text); } catch {}
@@ -914,15 +935,15 @@ system.runInterval(() => {
             if (idleTicks > 400 && !state.idleWarningShown) {
                 state.idleWarningShown = true;
                 const p = getAnnouncePlayer();
-                if (p) announce(p, "§4§lNo undead remain... canceling the raid.");
+                if (p) announce(p, t("udaw.raid.nozombies"));
             }
             if (idleTicks > 600) {
                 const p = getAnnouncePlayer() || state.player;
                 if (state.zombiesDespawned) {
-                    if (p) announce(p, "§7§lThe dead fled... the raid ends without rewards.");
+                    if (p) announce(p, t("udaw.raid.fled"));
                     cleanupRaid();
                 } else {
-                    if (p) announce(p, "§4§lThe raid has been canceled due to inactivity.");
+                    if (p) announce(p, t("udaw.raid.inactive"));
                     finishRaid(p);
                 }
                 return;
@@ -933,18 +954,18 @@ system.runInterval(() => {
             if (idleTicks > warnTime && !state.idleWarningShown) {
                 state.idleWarningShown = true;
                 const msg = state.deathMode
-                    ? "§4§lTHE DAMNED ARE REGROUPING! Return to the battlefield."
-                    : "§4§lThe dead are fading... return or you will lose the raid.";
+                    ? t("udaw.raid.regroup.death")
+                    : t("udaw.raid.regroup");
                 const p = getAnnouncePlayer();
                 if (p) announce(p, msg);
             }
             if (idleTicks > timeout) {
                 const p = getAnnouncePlayer() || state.player;
                 if (state.zombiesDespawned) {
-                    if (p) announce(p, "§7§lThe dead fled... the raid ends without rewards.");
+                    if (p) announce(p, t("udaw.raid.fled"));
                     cleanupRaid();
                 } else {
-                    if (p) announce(p, "§4§lThe raid has been canceled due to inactivity.");
+                    if (p) announce(p, t("udaw.raid.inactive"));
                     finishRaid(p);
                 }
             }
@@ -959,7 +980,7 @@ world.afterEvents.itemUse.subscribe((event) => {
     if (!player || !item || item.typeId !== RAID_ITEM_ID) return;
 
     if (state.active) {
-        announce(player, "§c§lThe night is not over yet. Survive!");
+        announce(player, t("udaw.raid.active"));
         return;
     }
 
@@ -1002,7 +1023,7 @@ world.afterEvents.entityDie.subscribe((event) => {
     if (state.livingInWave.size <= 0) {
         if (state.zombiesDespawned) {
             const p = getAnnouncePlayer() || state.player;
-            if (p) announce(p, "§7§lThe dead fled... the raid ends without rewards.");
+            if (p) announce(p, t("udaw.raid.fled"));
             cleanupRaid();
         } else {
             completeWave(getAnnouncePlayer() || state.player);
@@ -1057,16 +1078,16 @@ function cancelRaid(player) {
     const hasAdminTag = player.hasTag?.("admin") || player.hasTag?.("op") || player.hasTag?.("udaw_admin");
 
     if (!isAdminName && !isCreative && !hasAdminTag) {
-        announce(player, "§cOnly admins can cancel the raid.");
+        announce(player, t("udaw.raid.cancel.noauth"));
         return;
     }
 
     if (!state.active) {
-        announce(player, "§cThere is no active raid.");
+        announce(player, t("udaw.raid.cancel.none"));
         return;
     }
 
-    announce(player, "§4§lThe curse has been dispelled by a superior.");
+    announce(player, t("udaw.raid.cancel.success"));
     try { player.runCommand("gamerule doMobSpawning true"); } catch {}
     finishRaid(player);
 }

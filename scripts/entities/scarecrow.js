@@ -1,4 +1,5 @@
 import { world, system } from "@minecraft/server";
+import { t } from "../i18n.js";
 
 const SCARECROW = "udaw:scarecrow";
 const HEADLESS_RIDER = "udaw:headless_rider";
@@ -35,7 +36,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
 
         cackle(dim, loc);
         for (const p of dim.getPlayers({ location: loc, maxDistance: 40 })) {
-            p.sendMessage("§6§oUna risa resuena entre los campos de Sleepy Hollow...");
+            p.sendMessage(t("udaw.scarecrow.laugh"));
         }
 
         let n = 0;
@@ -65,7 +66,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
                     try { boss.addEffect("resistance", 100, { amplifier: 4, showParticles: false }); } catch {}
                 }
                 cackle(dim, loc);
-                world.sendMessage("§6§l¡El Jinete sin Cabeza cabalga esta noche!");
+                world.sendMessage(t("udaw.scarecrow.rider_summoned"));
                 if (hurtEntity && hurtEntity.isValid()) {
                     hurtEntity.remove();
                 }

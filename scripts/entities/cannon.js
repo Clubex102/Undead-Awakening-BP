@@ -1,4 +1,5 @@
 import { world, system, ItemStack } from "@minecraft/server";
+import { t, raw } from "../i18n.js";
 
 const CANNON_ID      = "udaw:cannon";
 const BULLET_ID      = "udaw:cannonbullet";
@@ -10,11 +11,11 @@ const SPAWN_EGG      = "udaw:cannon_spawn_egg";
 
 const SHOOT_COOLDOWN = 300;
 
-// Cargas: objeto en mano -> tipo, coste y etiqueta
+// Cargas: objeto en mano -> tipo, coste y etiqueta (clave de traduccion)
 const LOADS = {
-    [OIL_ITEM]:    { load: "incendiary", cost: 1,  label: "Incendiaria" },
-    [INGOT_ITEM]:  { load: "solid",      cost: 2,  label: "Bala rasa" },
-    [NUGGET_ITEM]: { load: "shrapnel",   cost: 20, label: "Metralla" }
+    [OIL_ITEM]:    { load: "incendiary", cost: 1,  label: "udaw.cannon.load.incendiary" },
+    [INGOT_ITEM]:  { load: "solid",      cost: 2,  label: "udaw.cannon.load.solid" },
+    [NUGGET_ITEM]: { load: "shrapnel",   cost: 20, label: "udaw.cannon.load.shrapnel" }
 };
 const LOAD_ITEM = {
     incendiary: OIL_ITEM,
@@ -27,9 +28,9 @@ const LOAD_COST = {
     shrapnel: 20
 };
 const LOAD_LABEL = {
-    incendiary: "Incendiaria",
-    solid: "Bala rasa",
-    shrapnel: "Metralla"
+    incendiary: "udaw.cannon.load.incendiary",
+    solid: "udaw.cannon.load.solid",
+    shrapnel: "udaw.cannon.load.shrapnel"
 };
 
 const cannonCooldowns = new Map();
@@ -138,15 +139,42 @@ function updateActionBar(player, cannon) {
     if (remaining > 0) {
         const seconds = (remaining / 20).toFixed(1);
 
-        cannonBar(player, `§e${loaded ?? "SIN CARGAR"} §7| §cCooldown: ${seconds}s`);
-
+        if (loaded) {
+            cannonBar(player, raw(
+                { text: "§e" },
+                { translate: loaded },
+                { text: " §7| §c" },
+                { translate: "udaw.cannon.cooldown_label" },
+                { text: " " },
+                { text: `${seconds}s` },
+            ));
+        } else {
+            cannonBar(player, raw(
+                { text: "§e" },
+                { translate: "udaw.cannon.unloaded_short" },
+                { text: " §7| §c" },
+                { translate: "udaw.cannon.cooldown_label" },
+                { text: " " },
+                { text: `${seconds}s` },
+            ));
+        }
     } else if (!loaded) {
 
-        cannonBar(player, `§cSIN CARGAR §7| click con municion`);
+        cannonBar(player, raw(
+            { text: "§c" },
+            { translate: "udaw.cannon.unloaded_short" },
+            { text: " §7| " },
+            { translate: "udaw.cannon.click_ammo" },
+        ));
 
     } else {
 
-        cannonBar(player, `§a${loaded} §7| §eUSE FLINT AND STEEL`);
+        cannonBar(player, raw(
+            { text: "§a" },
+            { translate: loaded },
+            { text: " §7| §e" },
+            { translate: "udaw.cannon.use_flint" },
+        ));
     }
 }
 
@@ -155,22 +183,40 @@ function tryLoadCannon(player, cannon, typeId) {
     if (!spec) return false;
 
     if (cannonLoads.has(cannon.id)) {
-        cannonBar(player, `§cYA CARGADO: ${loadLabel(cannon)} §7| dispara primero`);
+        cannonBar(player, raw(
+            { text: "§c" },
+            { translate: "udaw.cannon.already_loaded" },
+            { text: " " },
+            { translate: loadLabel(cannon) },
+            { text: " §7| " },
+            { translate: "udaw.cannon.shoot_first" },
+        ));
         return true;
     }
 
     if (countItem(player, typeId) < spec.cost) {
-        cannonBar(player, `§cFALTA: ${spec.cost}x ${typeId}`);
+        cannonBar(player, raw(
+            { text: "§c" },
+            { translate: "udaw.cannon.missing" },
+            { text: " " },
+            { text: `${spec.cost}x ` },
+            { translate: typeId.startsWith("udaw:") ? `item.${typeId}` : `item.minecraft.${typeId.replace("minecraft:", "")}` },
+        ));
         return true;
     }
 
     if (!consumeItems(player, typeId, spec.cost)) {
-        cannonBar(player, `§cNo se pudo cargar`);
+        cannonBar(player, t("udaw.cannon.load_failed"));
         return true;
     }
 
     cannonLoads.set(cannon.id, spec.load);
-    cannonBar(player, `§aCARGADO: ${spec.label}`);
+    cannonBar(player, raw(
+        { text: "§a" },
+        { translate: "udaw.cannon.loaded" },
+        { text: " " },
+        { translate: spec.label },
+    ));
     try { player.playSound("random.orb"); } catch (_) {}
     return true;
 }
@@ -189,7 +235,12 @@ function fireCannon(player, cannon) {
     const load = cannonLoads.get(id);
 
     if (!load) {
-        cannonBar(player, `§cSIN CARGAR §7| click con municion`);
+        cannonBar(player, raw(
+            { text: "§c" },
+            { translate: "udaw.cannon.unloaded_short" },
+            { text: " §7| " },
+            { translate: "udaw.cannon.click_ammo" },
+        ));
         return;
     }
 

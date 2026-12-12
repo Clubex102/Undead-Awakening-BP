@@ -1,5 +1,6 @@
 import { EntityEquippableComponent, EntityHealthComponent, EntityInventoryComponent, EquipmentSlot, GameMode, ItemDurabilityComponent, ItemEnchantableComponent, ItemStack, system, world } from "@minecraft/server";
 import { shootCommon, hasHeavyChestplate } from "./globalVar/u.js";
+import { t, raw } from "./i18n.js";
 
 const AMMO_ITEM      = "minecraft:iron_nugget";
 const HAND_CANNON_NUGGET = "minecraft:iron_nugget";
@@ -345,7 +346,12 @@ try {
                 if (main.typeId === "udaw:hand_cannon_loaded_oil") target = "udaw:hand_cannon_loaded"; // revert loaded también si mueves antes de disparar
                 const swapped = convertItem(main, target);
                 eq.getEquipmentSlot(EquipmentSlot.Mainhand).setItem(swapped);
-                handCannonBar(p, "§aModo: Perdigones §7| Sin botella en secundaria -> revert");
+                handCannonBar(p, raw(
+                    { text: "§a" },
+                    { translate: "udaw.weapon.mode.shrapnel" },
+                    { text: " §7| " },
+                    { translate: "udaw.weapon.oil_revert" },
+                ));
             }
         } catch (_) {}
     });
@@ -517,7 +523,7 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             if (item.typeId !== "udaw:repeating_crossbow") return;
 
             if (!hasItemCount(source, "minecraft:arrow", 10)) {
-                try { source.runCommand("title @s actionbar §c¡Se necesitan 10 flechas para recargar!"); } catch (_) {}
+                try { source.onScreenDisplay.setActionBar(t("udaw.weapon.need_10_arrows")); } catch (_) {}
                 return;
             }
             if (!removeItemCount(source, "minecraft:arrow", 10)) return;
@@ -538,7 +544,7 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             if (item.typeId !== "udaw:repeating_crossbow") return;
 
             if (!hasItemCount(source, "minecraft:arrow", 10)) {
-                try { source.runCommand("title @s actionbar §c¡Se necesitan 10 flechas para recargar!"); } catch (_) {}
+                try { source.onScreenDisplay.setActionBar(t("udaw.weapon.need_10_arrows")); } catch (_) {}
             } else {
                 try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
             }
@@ -608,19 +614,39 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
                 if (hasOilInOffhand(source)) {
                     const swapped = convertItem(item, "udaw:hand_cannon_oil");
                     mainhand.setItem(swapped);
-                    handCannonBar(source, "§6Modo: Oil Bottle §7| 1 Oil + 1 Polvora -> 5x bullet3 fuego");
+                    handCannonBar(source, raw(
+                        { text: "§6" },
+                        { translate: "udaw.weapon.mode.oil" },
+                        { text: " §7| " },
+                        { translate: "udaw.weapon.oil_mode" },
+                    ));
                     try { source.playSound("random.orb"); } catch (_) {}
                     return;
                 } else {
-                    handCannonBar(source, "§aModo: Perdigones §7| 9 Pepitas + 1 Polvora -> 5x bullet");
+                    handCannonBar(source, raw(
+                        { text: "§a" },
+                        { translate: "udaw.weapon.mode.shrapnel" },
+                        { text: " §7| " },
+                        { translate: "udaw.weapon.shrapnel_mode" },
+                    ));
                 }
             }
             if (!hasHandCannonAmmo(source)) {
                 mainhand.setItem(convertItem(item, "udaw:hand_cannon_unusable"));
-                handCannonBar(source, "§cSin municion §7| 9 Pepitas + 1 Polvora");
+                handCannonBar(source, raw(
+                    { text: "§c" },
+                    { translate: "udaw.weapon.no_ammo" },
+                    { text: " §7| " },
+                    { translate: "udaw.weapon.shrapnel_ammo" },
+                ));
                 return;
             }
-            handCannonBar(source, "§aModo: Perdigones §7| Recargando...");
+            handCannonBar(source, raw(
+                { text: "§a" },
+                { translate: "udaw.weapon.mode.shrapnel" },
+                { text: " §7| " },
+                { translate: "udaw.weapon.reloading" },
+            ));
             startReloadSound(source, "reload1", "udaw:hand_cannon");
             try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
         }
@@ -657,16 +683,31 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             if (source.isSneaking) {
                 const swapped = convertItem(item, "udaw:hand_cannon");
                 mainhand.setItem(swapped);
-                handCannonBar(source, "§aModo: Perdigones §7| 9 Pepitas + 1 Polvora");
+                handCannonBar(source, raw(
+                    { text: "§a" },
+                    { translate: "udaw.weapon.mode.shrapnel" },
+                    { text: " §7| " },
+                    { translate: "udaw.weapon.shrapnel_ammo" },
+                ));
                 try { source.playSound("random.orb"); } catch (_) {}
                 return;
             }
             if (!hasOilModeAmmo(source)) {
                 mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil_unusable"));
-                handCannonBar(source, "§cSin aceite/polvo §7| 1 Oil + 1 Polvora");
+                handCannonBar(source, raw(
+                    { text: "§c" },
+                    { translate: "udaw.weapon.no_oil_powder" },
+                    { text: " §7| " },
+                    { translate: "udaw.weapon.oil_ammo" },
+                ));
                 return;
             }
-            handCannonBar(source, "§6Modo: Oil Bottle §7| Recargando...");
+            handCannonBar(source, raw(
+                { text: "§6" },
+                { translate: "udaw.weapon.mode.oil" },
+                { text: " §7| " },
+                { translate: "udaw.weapon.reloading" },
+            ));
             startReloadSound(source, "reload1", "udaw:hand_cannon_oil");
             try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
         }
@@ -734,15 +775,15 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             if (source.isSneaking && hasOilInOffhand(source) && hasOilModeAmmo(source)) {
                 const swapped = convertItem(item, "udaw:hand_cannon_oil_unusable");
                 mainhand.setItem(swapped);
-                handCannonBar(source, "§6Modo: Oil Bottle");
+                handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
                 return;
             }
             if (hasHandCannonAmmo(source)) {
                 mainhand.setItem(convertItem(item, "udaw:hand_cannon"));
-                handCannonBar(source, "§aModo: Perdigones");
+                handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
             } else if (hasOilModeAmmo(source) && hasOilInOffhand(source)) {
                 mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil"));
-                handCannonBar(source, "§6Modo: Oil Bottle");
+                handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
             }
         }
     });
@@ -759,15 +800,15 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             if (source.isSneaking) {
                 const swapped = convertItem(item, "udaw:hand_cannon_unusable");
                 mainhand.setItem(swapped);
-                handCannonBar(source, "§aModo: Perdigones");
+                handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
                 return;
             }
             if (hasOilModeAmmo(source)) {
                 mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil"));
-                handCannonBar(source, "§6Modo: Oil Bottle");
+                handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
             } else if (hasHandCannonAmmo(source)) {
                 mainhand.setItem(convertItem(item, "udaw:hand_cannon"));
-                handCannonBar(source, "§aModo: Perdigones");
+                handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
             }
         }
     });

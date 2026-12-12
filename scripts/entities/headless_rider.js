@@ -1,9 +1,12 @@
 import { world, system, EntityDamageCause } from "@minecraft/server";
+// OJO: este archivo usa "victim" como nombre de parametro para el jugador
+// objetivo en varias funciones, para que nunca sombree el helper de traduccion.
+import { t } from "../i18n.js";
 
 // ───────── Configuración (cambia aquí tu namespace, ritual y números) ─────────
 const BOSS = "udaw:headless_rider";
 const MUSIC_ID = "udaw.ghosts_n_heroes";
-const MUSIC_NOTICE = "§e» Ghosts n' Heroes §7— §fComposer / Compositor: §eBOBJT";
+const MUSIC_NOTICE_KEY = "udaw.rider.music";
 const HAY = "minecraft:hay_block"; // base del espantapájaros
 const FACES = ["minecraft:carved_pumpkin", "minecraft:lit_pumpkin"]; // cabeza del espantapájaros
 const MINION_TAG = "udaw_headless_rider_minion";
@@ -12,10 +15,10 @@ const THINK_EVERY = 5; // ticks entre decisiones (un solo bucle, solo recorre je
 
 // ───────── Utilidades ─────────
 const bosses = new Map(); // id -> estado
-const later = (t, fn) =>
+const later = (ticks, fn) =>
   system.runTimeout(() => {
     try { fn(); } catch (e) { console.warn(`[jinete] ${e}`); }
-  }, t);
+  }, ticks);
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const dirTo = (a, b) => {
   const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
@@ -92,7 +95,7 @@ function playMove(boss, name) {
 //         later(24, () => play(boss, "gallop"));   // 24 ticks = cuando empieza la embestida
 //     (la doble embestida llama a `galope` dos veces, así que se anima sola)
 //
-//  3. En `think`, justo después de `const dur = ab.run(boss, t, s, ph);`:
+//  3. En `think`, justo después de `const dur = ab.run(boss, victim, s, ph);`:
 //         playMove(boss, name);
 //
 //  4. En `think`, dentro del `if (ph > s.phase) {`, junto al `sound(...)`:
@@ -121,9 +124,9 @@ function playMove(boss, name) {
 // ─────────                                         Movimientos (cada uno devuelve cuántos ticks dura) ─────────
 
 // 1) Tajo en arco: golpe frontal con derribo
-function tajo(boss, t) {
+function tajo(boss, victim) {
   play(boss, "slash");
-  boss.teleport(boss.location, { facingLocation: t.location });
+  boss.teleport(boss.location, { facingLocation: victim.location });
   sound(boss, "mob.horse.angry");
   later(12, () => {
     if (!boss.isValid) return;
@@ -149,10 +152,10 @@ function tajo(boss, t) {
 }
 
 // 2) Galope: línea de aviso y embestida en línea recta
-function galope(boss, t, s) {
-  const d = dirTo(boss.location, t.location);
+function galope(boss, victim, s) {
+  const d = dirTo(boss.location, victim.location);
   const o = boss.location;
-  boss.teleport(o, { facingLocation: t.location });
+  boss.teleport(o, { facingLocation: victim.location });
   sound(boss, "mob.horse.angry");
   play(boss, "chargue");
   later(24, () => play(boss, "gallop"));
@@ -183,13 +186,13 @@ function galope(boss, t, s) {
 }
 
 // 3) Calabazas ardientes: ráfaga de proyectiles con modelo propio
-function calabazas(boss, t, s, ph) {
+function calabazas(boss, victim, s, ph) {
   const shots = ph === 3 ? 5 : 3;
   laugh(boss, 1);
   for (let i = 0; i < shots; i++) {
     later(15 + i * 8, () => {
-      if (!boss.isValid || !t.isValid) return;
-      const b = boss.location, to = t.location;
+      if (!boss.isValid || !victim.isValid) return;
+      const b = boss.location, to = victim.location;
       fx(boss, "minecraft:large_explosion", { x: b.x, y: b.y + 2.4, z: b.z });
       const d = { x: to.x - b.x, y: to.y + 1 - (b.y + 2.4), z: to.z - b.z };
       const l = Math.hypot(d.x, d.y, d.z) || 1;
@@ -239,7 +242,7 @@ function salto(boss) {
 }
 
 // 5) La cabeza rodante: lanza su calabaza lejos y queda aturdido hasta que la rompan
-function cabeza(boss, t, s) {
+function cabeza(boss, victim, s) {
   const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 4;
   const x = Math.floor(boss.location.x + Math.cos(a) * r), z = Math.floor(boss.location.z + Math.sin(a) * r);
   const top = boss.dimension.getTopmostBlock({ x, z });
@@ -251,7 +254,7 @@ function cabeza(boss, t, s) {
   s.headless = true;
   s.headLoc = key(loc);
   s.headBlock = loc;
-  say(boss, "§6¡El Jinete lanzó su calabaza! Rómpela antes de que la recupere.");
+  say(boss, t("udaw.rider.pumpkin_thrown"));
   sound(boss, "mob.horse.death");
   laugh(boss, 1);
   boss.addEffect("slowness", 240, { amplifier: 2, showParticles: false });
@@ -285,13 +288,13 @@ function endHead(s, broken) {
     s.rideUntil = 0;
     s.speed = 0;
     fx(boss, "minecraft:totem_particle", { x: boss.location.x, y: boss.location.y + 2.5, z: boss.location.z });
-    say(boss, "§aLa calabaza se rompió. El Jinete está aturdido.");
+    say(boss, t("udaw.rider.pumpkin_broken"));
   } else {
     boss.addEffect("speed", 200, { amplifier: 1 });
     s.busyUntil = system.currentTick + 10;
     s.actUntil = system.currentTick + 10;
     s.rideUntil = 0;
-    say(boss, "§cEl Jinete recuperó su calabaza, ¡y está furioso!");
+    say(boss, t("udaw.rider.pumpkin_recovered"));
     laugh(boss, 2);
   }
 }
@@ -322,9 +325,9 @@ const ground = (dim, x, z, fallbackY) => {
 const MINION_TYPES = ["minecraft:zombie", "minecraft:skeleton"];
 
 // 6) Onda de choque: pisa el suelo y una ola de fuego avanza en línea recta
-function onda(boss, t) {
-  const dim = boss.dimension, o = boss.location, d = dirTo(o, t.location);
-  boss.teleport(o, { facingLocation: t.location });
+function onda(boss, victim) {
+  const dim = boss.dimension, o = boss.location, d = dirTo(o, victim.location);
+  boss.teleport(o, { facingLocation: victim.location });
   sound(boss, "mob.horse.angry");
   boss.applyImpulse({ x: 0, y: 0.5, z: 0 });
   later(14, () => {
@@ -348,35 +351,35 @@ function onda(boss, t) {
 }
 
 // 7) Cadenas espectrales: engancha a un jugador lejano, lo arrastra y lo remata con un tajo
-function gancho(boss, t) {
+function gancho(boss, victim) {
   const dim = boss.dimension;
-  boss.teleport(boss.location, { facingLocation: t.location });
-  say(boss, "§5¡Cadenas espectrales!");
+  boss.teleport(boss.location, { facingLocation: victim.location });
+  say(boss, t("udaw.rider.chains"));
   sound(boss, "mob.horse.angry");
   laugh(boss, 2);
   const hand = () => ({ x: boss.location.x, y: boss.location.y + 2, z: boss.location.z });
-  const chest = () => ({ x: t.location.x, y: t.location.y + 1, z: t.location.z });
+  const chest = () => ({ x: victim.location.x, y: victim.location.y + 1, z: victim.location.z });
   for (const w of [0, 8]) {
-    later(w, () => { if (boss.isValid && t.isValid) line(dim, hand(), chest(), "minecraft:basic_smoke_particle"); });
+    later(w, () => { if (boss.isValid && victim.isValid) line(dim, hand(), chest(), "minecraft:basic_smoke_particle"); });
   }
   later(18, () => {
-    if (!boss.isValid || !t.isValid) return;
-    const dist = flat(boss.location, t.location);
+    if (!boss.isValid || !victim.isValid) return;
+    const dist = flat(boss.location, victim.location);
     if (dist > 36) return;
     line(dim, hand(), chest(), "udaw:grapple_trail", 0.8);
-    hurt(t, boss, 4);
+    hurt(victim, boss, 4);
     let pulls = 0;
     const pull = system.runInterval(() => {
-      if (!boss.isValid || !t.isValid || pulls++ >= 6 || flat(boss.location, t.location) < 3) {
+      if (!boss.isValid || !victim.isValid || pulls++ >= 6 || flat(boss.location, victim.location) < 3) {
         system.clearRun(pull);
         return;
       }
-      const d = dirTo(t.location, boss.location);
-      const strength = Math.min(0.55, Math.max(0.3, flat(boss.location, t.location) * 0.025));
-      try { t.applyImpulse({ x: d.x * strength, y: 0.04, z: d.z * strength }); } catch { /* el objetivo ya no puede moverse */ }
+      const d = dirTo(victim.location, boss.location);
+      const strength = Math.min(0.55, Math.max(0.3, flat(boss.location, victim.location) * 0.025));
+      try { victim.applyImpulse({ x: d.x * strength, y: 0.04, z: d.z * strength }); } catch { /* el objetivo ya no puede moverse */ }
     }, 2);
   });
-  later(32, () => { if (boss.isValid && t.isValid && flat(boss.location, t.location) < 7) tajo(boss, t); });
+  later(32, () => { if (boss.isValid && victim.isValid && flat(boss.location, victim.location) < 7) tajo(boss, victim); });
   return 64;
 }
 
@@ -409,15 +412,15 @@ function torbellino(boss) {
 }
 
 // 9) Lluvia de fuego: marca varios puntos en el suelo y los bombardea con retraso
-function meteoros(boss, t, s, ph) {
+function meteoros(boss, victim, s, ph) {
   const dim = boss.dimension;
   const count = ph === 3 ? 7 : 5;
   const pool = players(boss, 40);
   sound(boss, "mob.horse.death");
-  say(boss, "§6¡Llueve fuego!");
+  say(boss, t("udaw.rider.fire_rain"));
   laugh(boss, 2);
   for (let i = 0; i < count; i++) {
-    const target = pool.length ? pool[i % pool.length] : t;
+    const target = pool.length ? pool[i % pool.length] : victim;
     const l = target.location;
     const x = l.x + (i < pool.length ? 0 : (Math.random() - 0.5) * 9);
     const z = l.z + (i < pool.length ? 0 : (Math.random() - 0.5) * 9);
@@ -441,10 +444,10 @@ function meteoros(boss, t, s, ph) {
 }
 
 // 10) Suelo maldito: deja un círculo ardiente bajo el jugador que daña y ralentiza (máximo 2 a la vez)
-function sueloMaldito(boss, t, s) {
+function sueloMaldito(boss, victim, s) {
   if ((s.zones ?? 0) >= 2) return 5;
   s.zones = (s.zones ?? 0) + 1;
-  const dim = boss.dimension, l = t.location;
+  const dim = boss.dimension, l = victim.location;
   const c = { x: l.x, y: ground(dim, l.x, l.z, l.y), z: l.z };
   sound(boss, "mob.horse.angry");
   fxAt(dim, "udaw:headless_curse_ground", { x: c.x, y: c.y + 0.03, z: c.z });
@@ -471,7 +474,7 @@ function sueloMaldito(boss, t, s) {
 }
 
 // 11) Aparición fantasma: desaparece y reaparece a la espalda del jugador con un tajo
-function aparicion(boss, t) {
+function aparicion(boss, victim) {
   const dim = boss.dimension;
   sound(boss, "mob.endermen.portal");
   laugh(boss, 1);
@@ -479,8 +482,8 @@ function aparicion(boss, t) {
   ring(dim, boss.location, 1.5, 16, "minecraft:basic_smoke_particle", 1);
   boss.addEffect("invisibility", 24, { showParticles: false });
   later(20, () => {
-    if (!boss.isValid || !t.isValid) return;
-    const l = t.location, v = t.getViewDirection();
+    if (!boss.isValid || !victim.isValid) return;
+    const l = victim.location, v = victim.getViewDirection();
     const hl = Math.hypot(v.x, v.z) || 1;
     const free = (p) => [0, 1, 2].every((dy) => dim.getBlock({ x: p.x, y: p.y + dy, z: p.z })?.typeId === "minecraft:air");
     let dest = { x: l.x - (v.x / hl) * 3.5, y: l.y, z: l.z - (v.z / hl) * 3.5 };
@@ -490,7 +493,7 @@ function aparicion(boss, t) {
     ring(dim, dest, 1.5, 16, "minecraft:basic_smoke_particle", 1);
     boss.teleport(dest, { facingLocation: l });
     sound(boss, "mob.endermen.portal");
-    later(8, () => { if (boss.isValid && t.isValid) tajo(boss, t); });
+    later(8, () => { if (boss.isValid && victim.isValid) tajo(boss, victim); });
   });
   return 62;
 }
@@ -498,7 +501,7 @@ function aparicion(boss, t) {
 // 12) Llamada de los caídos: levanta zombis y esqueletos (respeta MAX_MINIONS)
 function convocatoria(boss) {
   const dim = boss.dimension;
-  say(boss, "§8¡Alzaos, caídos!");
+  say(boss, t("udaw.rider.raise_dead"));
   sound(boss, "mob.horse.death");
   laugh(boss, 2);
   ring(dim, boss.location, 5, 28, "minecraft:basic_smoke_particle", 0.3);
@@ -520,9 +523,9 @@ function convocatoria(boss) {
 }
 
 // 13) Doble embestida: dos galopes seguidos, el segundo se reorienta hacia el jugador
-function galopeDoble(boss, t, s, ph) {
-  const d1 = galope(boss, t, s);
-  later(d1 + 10, () => { if (boss.isValid && t.isValid) galope(boss, t, s); });
+function galopeDoble(boss, victim, s, ph) {
+  const d1 = galope(boss, victim, s);
+  later(d1 + 10, () => { if (boss.isValid && victim.isValid) galope(boss, victim, s); });
   return d1 * 2 + 10;
 }
 
@@ -651,15 +654,15 @@ function hoof(boss, sp) {
 }
 
 // Tajo al cruzar: lo hace de pasada, sin detenerse
-function flyby(s, boss, t, now) {
+function flyby(s, boss, victim, now) {
   s.nextSlash = now + 40;
   play(boss, "slash");
   sound(boss, "mob.horse.angry");
-  const d = dirTo(boss.location, t.location);
-  hurt(t, boss, 8);
-  knock(t, d.x, d.z, 1.6, 0.5);
-  fx(boss, "minecraft:large_explosion", { x: t.location.x, y: t.location.y + 1, z: t.location.z });
-  fx(boss, "udaw:headless_slash", { x: t.location.x, y: t.location.y + 1, z: t.location.z });
+  const d = dirTo(boss.location, victim.location);
+  hurt(victim, boss, 8);
+  knock(victim, d.x, d.z, 1.6, 0.5);
+  fx(boss, "minecraft:large_explosion", { x: victim.location.x, y: victim.location.y + 1, z: victim.location.z });
+  fx(boss, "udaw:headless_slash", { x: victim.location.x, y: victim.location.y + 1, z: victim.location.z });
 }
 
 // Choque contra un muro durante la embestida
@@ -677,7 +680,7 @@ function crash(boss, s) {
   ring(boss.dimension, boss.location, 3, 20, "minecraft:basic_smoke_particle", 0.5);
   boss.addEffect("slowness", 60, { amplifier: 4, showParticles: false });
   boss.applyDamage(boss.getComponent("minecraft:health").effectiveMax * 0.04);
-  say(boss, "§a¡El Jinete se estrelló!");
+  say(boss, t("udaw.rider.crashed"));
 }
 
 function rideStep(s) {
@@ -687,9 +690,9 @@ function rideStep(s) {
 
   const free = (now >= s.actUntil || now < s.rideUntil) && !s.headless && now >= s.stunUntil;
   const v = boss.getVelocity();
-  const [t] = boss.dimension.getPlayers({ location: boss.location, maxDistance: 48, closest: 1 });
+  const [victim] = boss.dimension.getPlayers({ location: boss.location, maxDistance: 48, closest: 1 });
 
-  if (!free || !t) {
+  if (!free || !victim) {
     s.riding = false;
     s.speed = Math.hypot(v.x, v.z);
     return;
@@ -701,7 +704,7 @@ function rideStep(s) {
   }
 
   const ph = phaseOf(boss);
-  const { yawTo, target } = steer(s, boss.location, t.location, ph, now);
+  const { yawTo, target } = steer(s, boss.location, victim.location, ph, now);
 
   const sp = Math.min(1, s.speed / SPEED.gallop);
   const maxTurn = TURN_SLOW + (TURN_FAST - TURN_SLOW) * sp;
@@ -720,7 +723,7 @@ function rideStep(s) {
 
   if (s.mode === "pass") {
     if (!s.neighed) { s.neighed = true; sound(boss, "mob.horse.angry"); }
-    if (now >= s.nextSlash && flat(boss.location, t.location) < 3.6) flyby(s, boss, t, now);
+    if (now >= s.nextSlash && flat(boss.location, victim.location) < 3.6) flyby(s, boss, victim, now);
   }
 }
 
@@ -748,13 +751,13 @@ function think(s) {
     laugh(boss, ph === 2 ? 1 : 2);
     play(boss, "roar");
     ring(boss.dimension, boss.location, 3, 24, "minecraft:basic_flame_particle", 0.5);
-    say(boss, ph === 2 ? "§6El Jinete invoca a los muertos..." : "§4¡El Jinete cabalga con furia!");
+    say(boss, ph === 2 ? t("udaw.rider.summon_dead") : t("udaw.rider.enraged"));
     return;
   }
   if (now < s.busyUntil || s.headless) return;
-  const [t] = boss.dimension.getPlayers({ location: boss.location, maxDistance: 40, closest: 1 });
-  if (!t) return;
-  const d = flat(boss.location, t.location);
+  const [victim] = boss.dimension.getPlayers({ location: boss.location, maxDistance: 40, closest: 1 });
+  if (!victim) return;
+  const d = flat(boss.location, victim.location);
   const opts = Object.entries(ABILITIES).filter(([n, a]) => ph >= a.phase && d >= a.min && d <= a.max && now >= (s.cd[n] ?? 0));
   if (!opts.length) return;
   let r = Math.random() * opts.reduce((acc, [, a]) => acc + a.w, 0);
@@ -762,7 +765,7 @@ function think(s) {
   for (const o of opts) { r -= o[1].w; if (r <= 0) { pick = o; break; } }
   const [name, ab] = pick;
   const m = ph === 3 ? 0.65 : 1;
-  const dur = ab.run(boss, t, s, ph);
+  const dur = ab.run(boss, victim, s, ph);
   playMove(boss, name);
   s.actUntil = now + dur;
   s.rideUntil = RIDE_DURING.has(name) ? now + dur : 0;
@@ -799,7 +802,7 @@ function updateBossMusic(s) {
     if (s.music.has(p.id)) continue;
     try { p.playMusic(MUSIC_ID, { loop: true, volume: 1, fade: 0.5 }); } catch { continue; }
     s.music.add(p.id);
-    try { p.onScreenDisplay.setActionBar(MUSIC_NOTICE); } catch { /* sin efecto */ }
+    try { p.onScreenDisplay.setActionBar(t(MUSIC_NOTICE_KEY)); } catch { /* sin efecto */ }
   }
 
   if (!s.music.size) return;
@@ -861,6 +864,6 @@ world.afterEvents.entityDie.subscribe((ev) => {
     const l = e.location;
     ring(e.dimension, l, 2, 24, "minecraft:totem_particle", 1);
     fxAt(e.dimension, "minecraft:huge_explosion_emitter", { x: l.x, y: l.y + 1, z: l.z });
-    world.sendMessage("§aEl Jinete sin Cabeza ha sido derrotado.");
+    world.sendMessage(t("udaw.rider.defeated"));
   } catch { /* entidad ya no válida */ }
 }, { entityTypes: [BOSS] });

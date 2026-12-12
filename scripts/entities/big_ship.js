@@ -1,4 +1,5 @@
 import { world, system, Player, GameMode } from "@minecraft/server";
+import { t, raw } from "../i18n.js";
 
 // ───────────────────────── Configuración ─────────────────────────
 const SHIP_ID = "udaw:big_ship";
@@ -54,7 +55,7 @@ const PITCH_MAX = (45 * Math.PI) / 180;
 const AIM_RANGE = 120;
 const RECOIL = 0.02;
 const SIDE_ANIM = { 1: "animation.ship.shoot_lf", "-1": "animation.ship.shoot_rh" }; // +1 = costado izquierdo; cámbialos si salen invertidos
-const SIDE_NAME = { 1: "babor", "-1": "estribor" };
+const SIDE_NAME = { 1: "udaw.ship.side.port", "-1": "udaw.ship.side.starboard" };
 
 // ───────────────────────── Estado ─────────────────────────
 // id del barco -> { ship, turn, moving, pads, last, reload, invalid }
@@ -337,7 +338,7 @@ function cripple(ship) {
     if (s) removePads(s);
     try {
         for (const player of ship.dimension.getPlayers({ location: ship.location, maxDistance: 60 })) {
-            try { player.onScreenDisplay.setActionBar("§e¡Casco destruido! Repáralo con madera, hierro o lana."); } catch (_) {}
+            try { player.onScreenDisplay.setActionBar(t("udaw.ship.hull_destroyed")); } catch (_) {}
         }
     } catch (_) {}
     try { ship.triggerEvent("udaw:cripple"); } catch (_) {}
@@ -361,7 +362,7 @@ function drive(s) {
                     input = readInput(pilot);
                 } else {
                     try { ship.getComponent("minecraft:rideable")?.ejectRider(pilot); } catch (_) {}
-                    try { pilot.onScreenDisplay.setActionBar("§cEste barco pertenece a otro jugador."); } catch (_) {}
+                    try { pilot.onScreenDisplay.setActionBar(t("udaw.ship.not_owner")); } catch (_) {}
                 }
             }
         }
@@ -631,7 +632,7 @@ function shoot(ship, shooter, side, offset, aim, bulletId = BULLET_ID) {
 function fire(s, player) {
     const ship = s.ship;
     if (!canPilot(ship, player)) {
-        player.onScreenDisplay.setActionBar("§cEste barco pertenece a otro jugador.");
+        player.onScreenDisplay.setActionBar(t("udaw.ship.not_owner"));
         return;
     }
 
@@ -645,13 +646,26 @@ function fire(s, player) {
 
     const readyAt = s.reload[side] ?? 0;
     if (now < readyAt) {
-        player.onScreenDisplay.setActionBar(`§7Recargando ${SIDE_NAME[side]}: ${((readyAt - now) / 20).toFixed(1)} s`);
+        player.onScreenDisplay.setActionBar(raw(
+            { text: "§7" },
+            { translate: "udaw.ship.reloading" },
+            { text: " " },
+            { translate: SIDE_NAME[side] },
+            { text: ": " },
+            { text: `${((readyAt - now) / 20).toFixed(1)} s` },
+        ));
         return;
     }
     s.reload[side] = now + RELOAD;
 
     const aim = aimPoint(player, ship);
-    player.onScreenDisplay.setActionBar(`§6¡FUEGO A ${SIDE_NAME[side].toUpperCase()}!`);
+    player.onScreenDisplay.setActionBar(raw(
+        { text: "§6" },
+        { translate: "udaw.ship.fire" },
+        { text: " " },
+        { translate: SIDE_NAME[side] },
+        { text: "!" },
+    ));
     try { ship.playAnimation(SIDE_ANIM[side]); } catch (_) {}
 
     CANNON_OFFSETS.forEach((offset, i) => {
@@ -722,7 +736,14 @@ world.afterEvents.entityHurt.subscribe((event) => {
 
     const attacker = event.damageSource?.damagingEntity;
     if (attacker instanceof Player && typeof health === "number") {
-        try { attacker.onScreenDisplay.setActionBar(`§cBarco saqueador: §f${Math.ceil((health / 400) * 100)}%`); } catch (_) {}
+        try {
+            attacker.onScreenDisplay.setActionBar(raw(
+                { text: "§c" },
+                { translate: "udaw.ship.hostile_hp" },
+                { text: " " },
+                { text: `${Math.ceil((health / 400) * 100)}%` },
+            ));
+        } catch (_) {}
     }
 });
 

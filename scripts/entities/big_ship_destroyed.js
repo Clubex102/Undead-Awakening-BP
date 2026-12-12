@@ -1,4 +1,5 @@
 import { world, system, ItemStack } from "@minecraft/server";
+import { t, raw } from "../i18n.js";
 
 const DESTROYED_ID = "udaw:big_ship_destroyed";
 const OWNER_PREFIX = "udaw_owner:";
@@ -92,13 +93,13 @@ function repair(player, target) {
 
     const item = heldItem(player);
     if (!item || !isRepairMaterial(item)) {
-        actionBar(player, "§7Trae madera, hierro o lana para reparar el casco.");
+        actionBar(player, t("udaw.ship.need_material"));
         return;
     }
 
     const owner = ownerOf(target);
     if (owner && owner !== player.id) {
-        actionBar(player, "§cEste pecio pertenece a otro jugador.");
+        actionBar(player, t("udaw.ship.wreck_not_owner"));
         return;
     }
 
@@ -122,13 +123,20 @@ function repair(player, target) {
         try { ship.setRotation(rot); } catch (_) {}
         try { ship.addTag(OWNER_PREFIX + player.id); } catch (_) {}
 
-        actionBar(player, "§a¡Barco reclamado!");
+        actionBar(player, t("udaw.ship.claimed"));
         return;
     }
 
     if (progress === 0) setOwner(target, player);
     setProgress(target, next);
-    actionBar(player, `§eReparación: §f${next}/${REPAIR_TOTAL} §7(madera, hierro o lana)`);
+    actionBar(player, raw(
+        { text: "§e" },
+        { translate: "udaw.ship.repair_progress" },
+        { text: " §f" },
+        { text: `${next}/${REPAIR_TOTAL}` },
+        { text: " §7" },
+        { translate: "udaw.ship.repair_materials" },
+    ));
 }
 
 world.beforeEvents.playerInteractWithEntity.subscribe((event) => {

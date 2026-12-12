@@ -1,4 +1,5 @@
 import { world, system, InputButton, ButtonState } from "@minecraft/server";
+import { t } from "./i18n.js";
 console.warn("[infection] entityHurt+Hit actionbar");
 
 const map = new Map();
@@ -73,7 +74,7 @@ function updateDebuffs(player, lvl){
 }
 function bar(v){
     const f=Math.round(v/10);
-    return "Infeccion ["+"I".repeat(f)+"-".repeat(10-f)+"] "+v+"/100";
+    return t("udaw.infection.bar", "I".repeat(f)+"-".repeat(10-f), v);
 }
 function addInf(player, zid){
     // 50/50: la mitad de los golpes no contagian. Si contagia, sube 1 (antes 2).
@@ -194,7 +195,7 @@ try{
                 p.sendMessage(bar(getInf(p)));
                 // DEBUG biseccion: title VISIBLE (sin prefijo protocolo). Si aparece,
                 // el canal BP->title funciona y el problema esta en la captura UI.
-                p.onScreenDisplay.setTitle("INF-TEST "+getInf(p), {fadeInDuration:10, stayDuration:40, fadeOutDuration:10});
+                p.onScreenDisplay.setTitle(t("udaw.infection.debug_title", getInf(p)), {fadeInDuration:10, stayDuration:40, fadeOutDuration:10});
             }catch(_){}
         }
     });
