@@ -12,10 +12,11 @@
             "CHC",
             "CPC"
         ],
-        "unlock":  {
-            "context": "udaw:heavy_plate",
+        "unlock":  [
+            {
                 "item": "udaw:heavy_plate"
-        },
+            }
+        ],
         "key": {
             "C": {
                 "item": "minecraft:copper_ingot"

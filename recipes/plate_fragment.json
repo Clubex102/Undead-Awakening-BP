@@ -12,10 +12,11 @@
             "CIC",
             " C "
         ],
-        "unlock":  {
-            "context": "minecraft:iron_ingot",
+        "unlock":  [
+            {
                 "item": "minecraft:iron_ingot"
-        },
+            }
+        ],
         "key": {
             "C": {
                 "item": "minecraft:copper_ingot"

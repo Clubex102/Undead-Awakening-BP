@@ -9,8 +9,13 @@ const HAND_CANNON_NUGGET_COUNT = 9;
 const HAND_CANNON_POWDER_COUNT = 1;
 const HAND_CANNON_OIL      = "udaw:oil_bottle";
 const HAND_CANNON_OIL_COUNT = 1;
+// Estado de recarga indexado por "jugadorId:sonidoId" en vez de solo por jugador.
+// El canon de mano tiene dos modos (normal y aceite) con sonidos distintos: con
+// una clave global, el segundo startReloadSound se descartaba porque el primero
+// seguia activo, y el modo aceite se quedaba sin sonido.
 const reloadingNow   = new Set();
-const reloadWatchers = new Map(); // playerId -> loopId
+const reloadWatchers = new Map(); // "playerId:soundId" -> loopId
+const reloadKey = (player, soundId) => `${player.id}:${soundId}`;
 const handCannonNormalTimers = new Map(); // playerId -> timeoutId para 9s early complete (legacy, no usado)
 const handCannonSneakPrev = new Map(); // playerId -> bool isSneaking prev
 
@@ -271,8 +276,9 @@ function convertItem(from, toId) {
 
 function startReloadSound(player, soundId, watchItemId) {
     const pid = player.id;
-    if (reloadingNow.has(pid)) return;
-    reloadingNow.add(pid);
+    const key = reloadKey(player, soundId);
+    if (reloadingNow.has(key)) return;
+    reloadingNow.add(key);
     player.dimension.playSound(soundId, player.location);
 
     const watchId = system.runInterval(() => {
@@ -281,25 +287,25 @@ function startReloadSound(player, soundId, watchItemId) {
                                ?.getEquipmentSlot(EquipmentSlot.Mainhand)?.getItem();
             if (!held || held.typeId !== watchItemId) {
                 player.runCommand(`stopsound @a ${soundId}`);
-                reloadingNow.delete(pid);
-                system.clearRun(reloadWatchers.get(pid));
-                reloadWatchers.delete(pid);
+                reloadingNow.delete(key);
+                system.clearRun(reloadWatchers.get(key));
+                reloadWatchers.delete(key);
             }
         } catch (_) {
-            system.clearRun(reloadWatchers.get(pid));
-            reloadWatchers.delete(pid);
+            system.clearRun(reloadWatchers.get(key));
+            reloadWatchers.delete(key);
         }
     }, 5);
-    reloadWatchers.set(pid, watchId);
+    reloadWatchers.set(key, watchId);
 }
 
 function stopReloadSound(player, soundId) {
-    const pid = player.id;
+    const key = reloadKey(player, soundId);
     try { player.runCommand(`stopsound @a ${soundId}`); } catch (_) {}
-    reloadingNow.delete(pid);
-    if (reloadWatchers.has(pid)) {
-        system.clearRun(reloadWatchers.get(pid));
-        reloadWatchers.delete(pid);
+    reloadingNow.delete(key);
+    if (reloadWatchers.has(key)) {
+        system.clearRun(reloadWatchers.get(key));
+        reloadWatchers.delete(key);
     }
 }
 
@@ -596,6 +602,7 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             stopReloadSound(source, "reload1");
             try { source.runCommand(`stopsound @a reload1`); } catch (_) {}
             try { source.runCommand(`stopsound @a reload2`); } catch (_) {}
+            try { source.runCommand(`stopsound @a reload4`); } catch (_) {}
             const loaded = convertItem(item, "udaw:hand_cannon_loaded");
             mainhand.setItem(loaded);
             const id = source.id;
@@ -652,7 +659,7 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
         }
     });
 
-    /* ---------- HAND CANNON OIL (descargado) - SECUNDARIO: 1 oil+1 polvo reload2 10.6s, 5x bullet3 5° ---------- */
+    /* ---------- HAND CANNON OIL (descargado) - SECUNDARIO: 1 oil+1 polvo reload4 10.6s, 5x bullet3 5° ---------- */
     startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_oil", {
         onCompleteUse(event) {
             const { source } = event;
@@ -663,9 +670,8 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
             if (item.typeId !== "udaw:hand_cannon_oil") return;
             if (!hasOilModeAmmo(source)) return;
             if (!removeOilModeAmmo(source)) return;
-            stopReloadSound(source, "reload1");
-            try { source.runCommand(`stopsound @a reload1`); } catch (_) {}
-            try { source.runCommand(`stopsound @a reload2`); } catch (_) {}
+            stopReloadSound(source, "reload4");
+            try { source.runCommand(`stopsound @a reload4`); } catch (_) {}
             const loaded = convertItem(item, "udaw:hand_cannon_loaded_oil");
             mainhand.setItem(loaded);
             const id = source.id;
@@ -708,7 +714,7 @@ system.beforeEvents.startup.subscribe((startupEvent) => {
                 { text: " §7| " },
                 { translate: "udaw.weapon.reloading" },
             ));
-            startReloadSound(source, "reload1", "udaw:hand_cannon_oil");
+            startReloadSound(source, "reload4", "udaw:hand_cannon_oil");
             try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
         }
     });
@@ -943,9 +949,15 @@ world.afterEvents.itemReleaseUse.subscribe((event) => {
         stopReloadSound(player, "reload3");
     } else if (typeId === "udaw:flintlockgun") {
         stopReloadSound(player, "reload2");
-    } else if (typeId === "udaw:hand_cannon" || typeId === "udaw:hand_cannon_oil") {
+    } else if (typeId === "udaw:hand_cannon") {
         stopReloadSound(player, "reload1");
-        try { player.runCommand(`stopsound @a reload2`); } catch (_) {}
+        if (handCannonNormalTimers.has(player.id)) {
+            try { system.clearRun(handCannonNormalTimers.get(player.id)); } catch (_) {}
+            handCannonNormalTimers.delete(player.id);
+        }
+        try { updateHandCannonOilTag(player); } catch (_) {}
+    } else if (typeId === "udaw:hand_cannon_oil") {
+        stopReloadSound(player, "reload4");
         if (handCannonNormalTimers.has(player.id)) {
             try { system.clearRun(handCannonNormalTimers.get(player.id)); } catch (_) {}
             handCannonNormalTimers.delete(player.id);

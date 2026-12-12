@@ -15,12 +15,7 @@
             },
             "minecraft:collision_box": {
                 "width": 7,
-                "height": 1,
-                "origin": [
-                    0,
-                    -0.2,
-                    0
-                ]
+                "height": 1
             },
             "minecraft:is_collidable": {},
             "minecraft:physics": {
@@ -56,7 +51,7 @@
                 "triggers": [
                     {
                         "cause": "all",
-                        "deals_damage": false
+                        "deals_damage": "no"
                     }
                 ]
             },

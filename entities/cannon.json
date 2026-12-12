@@ -62,10 +62,7 @@
                 "items": [
                     {
                         "item": "minecraft:iron_ingot",
-                        "benefit": {
-                            "name": "health",
-                            "value": 20
-                        }
+                        "heal_amount": 20
                     }
                 ]
             },

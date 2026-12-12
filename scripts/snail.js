@@ -1,6 +1,6 @@
 import { system, world } from "@minecraft/server";
 
-const SNAIL_ITEM = "udaw:snail_block_placer";
+const SNAIL_BLOCK = "udaw:snail_block";
 const SNAIL_FACTS = [
     "udaw.snail.lore.1", "udaw.snail.lore.2", "udaw.snail.lore.3", "udaw.snail.lore.4", "udaw.snail.lore.5",
     "udaw.snail.humor.1", "udaw.snail.humor.2", "udaw.snail.humor.3", "udaw.snail.humor.4", "udaw.snail.humor.5",
@@ -9,7 +9,13 @@ const SNAIL_FACTS = [
 
 const snailCooldowns = new Map();
 
-function useSnail(player) {
+/**
+ * Muestra un dato aleatorio del caracol.
+ * @param {Player} player  Quien interactua con el caracol.
+ * @param {Vector3} [at]   Posicion donde salen las particulas. Si se omite,
+ *                          se usa la posicion del jugador.
+ */
+function useSnail(player, at) {
     if (player.typeId !== "minecraft:player") return;
 
     const currentTick = system.currentTick;
@@ -20,7 +26,7 @@ function useSnail(player) {
     const randomKey = SNAIL_FACTS[Math.floor(Math.random() * SNAIL_FACTS.length)];
     player.sendMessage({ translate: randomKey });
 
-    const center = {
+    const center = at ?? {
         x: player.location.x,
         y: player.location.y + 1,
         z: player.location.z,
@@ -46,12 +52,12 @@ function useSnail(player) {
 }
 
 system.beforeEvents.startup.subscribe((event) => {
-    event.itemComponentRegistry.registerCustomComponent(SNAIL_ITEM, {
-        onUse(useEvent) {
-            useSnail(useEvent.source);
-        },
-        onUseOn(useEvent) {
-            useSnail(useEvent.source);
+    // El dialogo vive en el BLOQUE: el item colocador solo coloca, no habla.
+    event.blockComponentRegistry.registerCustomComponent(SNAIL_BLOCK, {
+        onPlayerInteract(event) {
+            if (!event.player) return;
+            const loc = event.block.location;
+            useSnail(event.player, { x: loc.x + 0.5, y: loc.y + 0.5, z: loc.z + 0.5 });
         },
     });
 });

@@ -6,6 +6,9 @@
         },
         "components": {
             "minecraft:icon": "egg",
+            "minecraft:menu_category": {
+                "category": "equipment"
+            },
             "minecraft:use_on_release": {
                 "on_release": "summon_entity"
             },

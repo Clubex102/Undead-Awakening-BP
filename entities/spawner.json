@@ -36,11 +36,6 @@
       "minecraft:entity_spawned": {
         "sequence": [
           {
-            "filters": {
-              "test": "",
-              "operator": "==",
-              "value": true
-            },
             "sequence": [
               {
                 "queue_command": {

@@ -7,10 +7,11 @@
         "tags": [
             "crafting_table"
         ],
-        "unlock":  {
-            "context": "udaw:plate_fragment",
+        "unlock":  [
+            {
                 "item": "udaw:plate_fragment"
-        },
+            }
+        ],
         "pattern": [
             "FFF",
             "FFF",

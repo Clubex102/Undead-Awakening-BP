@@ -10,12 +10,11 @@
         "components": {
             "minecraft:icon": "snail_block",
             "minecraft:display_name": {
-                "value": "§6El Caracol"
+                "value": "§6%item.udaw:snail_block_placer"
             },
             "minecraft:block_placer": {
                 "block": "udaw:snail_block"
-            },
-            "minecraft:custom_components": ["udaw:snail_block_placer"]
+            }
         }
     }
 }

@@ -26,7 +26,8 @@
                 "origin": [-6, 0, -6],
                 "size": [12, 8, 12]
             },
-            "minecraft:loot": "loot_tables/blocks/snail_block.json"
+            "minecraft:loot": "loot_tables/blocks/snail_block.json",
+            "minecraft:custom_components": ["udaw:snail_block"]
         }
     }
 }
