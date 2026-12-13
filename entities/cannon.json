@@ -8,7 +8,8 @@
             "properties": {
                 "udaw:aim_on": {
                     "type": "bool",
-                    "default": false
+                    "default": false,
+                    "client_sync": true
                 }
             }
         },

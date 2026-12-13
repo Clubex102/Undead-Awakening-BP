@@ -10,7 +10,8 @@
                 "udaw:state": {
                     "type": "int",
                     "default": 0,
-                    "range": [0, 2]
+                    "range": [0, 2],
+                    "client_sync": true
                 }
             }
         },
