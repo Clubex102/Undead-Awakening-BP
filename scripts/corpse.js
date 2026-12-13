@@ -8,11 +8,16 @@
 // atras; si esta detras, hacia delante; los laterales reparten entre
 // desplome de rodillas y giro.
 //
+// La variante NO se puede escribir desde script: Entity no expone
+// mark_variant. Se pasa con un evento de entity que anade un component
+// group con el componente minecraft:mark_variant, que es lo que luego lee
+// query.mark_variant en el animation controller del Resource Pack.
+//
 // La entity cadaver se autodestruye a los 5 segundos via minecraft:timer
 // (no depende de que el script siga vivo). Limite de 8 cadaveres vivos
 // para que una oleada no llene el mundo de cuerpos.
 
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 
 const CORPSE_MAP = new Map([
     ["udaw:zombiecomun", "udaw:corpse_zombiecomun"],
@@ -57,6 +62,34 @@ function purgeInvalidCorpses() {
     }
 }
 
+function applyVariant(corpse, variant) {
+    try {
+        corpse.triggerEvent("udaw:ragdoll_" + variant);
+    } catch (error) {
+        console.warn("[corpse] no se pudo aplicar la variante:", error);
+        return;
+    }
+
+    // Comprobacion diferida: si el componente no llego a aplicarse se
+    // avisa en el content log en lugar de fallar en silencio.
+    system.runTimeout(() => {
+        try {
+            if (!corpse.isValid) return;
+            const value = corpse.getComponent("minecraft:mark_variant")?.value;
+            if (value !== variant) {
+                console.warn(
+                    "[corpse] mark_variant no aplicado: se leyo",
+                    value,
+                    "y se esperaba",
+                    variant
+                );
+            }
+        } catch {
+            // sin lectura posible, no es un error
+        }
+    }, 2);
+}
+
 try {
     world.afterEvents.entityDie.subscribe((event) => {
         try {
@@ -68,17 +101,38 @@ try {
             purgeInvalidCorpses();
             if (activeCorpses.size >= MAX_CORPSES) return;
 
-            // Si murio en el aire dejamos la muerte vanilla: el cadaver no
-            // tiene gravedad y flotaria en el punto de spawn.
-            if (!dead.isOnGround) return;
+            // El cadaver no tiene gravedad: si murio cayendo flotaria en el
+            // punto de spawn, asi que solo saltamos ese caso. isOnGround no
+            // se usa porque el motor documenta que puede comportarse de
+            // forma inesperada y nos dejaria sin cadaveres en muertes
+            // normales.
+            try {
+                if (dead.isFalling) return;
+            } catch {
+                // sin dato, seguimos y creamos el cadaver
+            }
 
             const location = dead.location;
-            const yaw = dead.getRotation().y;
+            let yaw = 0;
+            try {
+                yaw = dead.getRotation().y;
+            } catch {
+                // sin rotacion disponible, el cadaver queda orientado al norte
+            }
             const variant = pickVariant(dead, event.damageSource?.damagingEntity);
 
             const corpse = dead.dimension.spawnEntity(corpseId, location);
-            corpse.setRotation({ x: 0, y: yaw });
-            corpse.markVariant = variant;
+
+            // Cada paso va a su try/catch: si alguno falla el cadaver ya
+            // existe y sigue siendo mejor un cadaver incompleto que nada.
+            applyVariant(corpse, variant);
+
+            try {
+                corpse.setRotation({ x: 0, y: yaw });
+            } catch {
+                // orientacion opcional
+            }
+
             activeCorpses.add(corpse);
 
             // Oculta la caida vanilla del zombi mientras el cadaver hace el
