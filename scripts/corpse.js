@@ -30,6 +30,17 @@ const DEATH_HIDING_TICKS = 40;
 
 const activeCorpses = new Set();
 
+// DIAGNOSTICO: una traza por tipo de zombi en el content log, para saber
+// que ids mueren y cuales no entran en el piloto. Se puede quitar cuando
+// el ragdoll este validado.
+const reportedTypes = new Set();
+
+function trace(typeId, message) {
+    if (reportedTypes.has(typeId)) return;
+    reportedTypes.add(typeId);
+    console.warn(`[corpse] ${typeId}: ${message}`);
+}
+
 function randomVariant() {
     return 1 + Math.floor(Math.random() * 4);
 }
@@ -96,10 +107,20 @@ try {
             const dead = event.deadEntity;
             if (!dead || !dead.isValid) return;
             const corpseId = CORPSE_MAP.get(dead.typeId);
-            if (!corpseId) return;
+            if (!corpseId) {
+                // DIAGNOSTICO: avisa de los zombis que mueren sin estar en
+                // el piloto, para saber que ids hay que cubrir.
+                if (dead.typeId.startsWith("udaw:") || dead.typeId === "minecraft:zombie") {
+                    trace(dead.typeId, "muere pero no esta en el piloto de cadaveres");
+                }
+                return;
+            }
 
             purgeInvalidCorpses();
-            if (activeCorpses.size >= MAX_CORPSES) return;
+            if (activeCorpses.size >= MAX_CORPSES) {
+                trace(dead.typeId, "se omite por limite de cadaveres vivos");
+                return;
+            }
 
             // El cadaver no tiene gravedad: si murio cayendo flotaria en el
             // punto de spawn, asi que solo saltamos ese caso. isOnGround no
@@ -107,7 +128,10 @@ try {
             // forma inesperada y nos dejaria sin cadaveres en muertes
             // normales.
             try {
-                if (dead.isFalling) return;
+                if (dead.isFalling) {
+                    trace(dead.typeId, "muere en el aire, se omite");
+                    return;
+                }
             } catch {
                 // sin dato, seguimos y creamos el cadaver
             }
@@ -122,6 +146,7 @@ try {
             const variant = pickVariant(dead, event.damageSource?.damagingEntity);
 
             const corpse = dead.dimension.spawnEntity(corpseId, location);
+            trace(dead.typeId, `cadaver creado ${corpseId} variante ${variant}`);
 
             // Cada paso va a su try/catch: si alguno falla el cadaver ya
             // existe y sigue siendo mejor un cadaver incompleto que nada.
