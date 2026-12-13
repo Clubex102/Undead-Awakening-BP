@@ -27,6 +27,7 @@ const CORPSE_MAP = new Map([
 
 const MAX_CORPSES = 8;
 const DEATH_HIDING_TICKS = 40;
+const GROUND_SCAN = 8;
 
 const activeCorpses = new Set();
 
@@ -71,6 +72,26 @@ function purgeInvalidCorpses() {
     for (const corpse of activeCorpses) {
         if (!corpse.isValid) activeCorpses.delete(corpse);
     }
+}
+
+// El cadaver no tiene gravedad, asi que hay que colocarlo en el suelo:
+// si el zombi muere en el aire (por ejemplo recien invocado) el cadaver
+// se queda flotando en el punto de muerte.
+function groundLocation(dimension, location) {
+    try {
+        const x = Math.floor(location.x);
+        const z = Math.floor(location.z);
+        for (let dy = 0; dy <= GROUND_SCAN; dy++) {
+            const y = Math.floor(location.y) - dy;
+            const block = dimension.getBlock({ x, y, z });
+            if (block && !block.isAir) {
+                return { x: location.x, y: y + 1.05, z: location.z };
+            }
+        }
+    } catch {
+        // sin lectura de bloques, se usa la posicion de muerte
+    }
+    return location;
 }
 
 function applyVariant(corpse, variant) {
@@ -122,21 +143,7 @@ try {
                 return;
             }
 
-            // El cadaver no tiene gravedad: si murio cayendo flotaria en el
-            // punto de spawn, asi que solo saltamos ese caso. isOnGround no
-            // se usa porque el motor documenta que puede comportarse de
-            // forma inesperada y nos dejaria sin cadaveres en muertes
-            // normales.
-            try {
-                if (dead.isFalling) {
-                    trace(dead.typeId, "muere en el aire, se omite");
-                    return;
-                }
-            } catch {
-                // sin dato, seguimos y creamos el cadaver
-            }
-
-            const location = dead.location;
+            const location = groundLocation(dead.dimension, dead.location);
             let yaw = 0;
             try {
                 yaw = dead.getRotation().y;
