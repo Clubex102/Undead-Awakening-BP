@@ -15,9 +15,13 @@ Todas las versiones relevantes de Undead Awakening.
 
 ### Correcciones
 - **Carga del pack**: `scripts/entities/headless_rider.js` importaba un símbolo inexistente desde `i18n.js`, lo que abortaba el grafo de módulos y dejaba sin ejecutar el sistema de raids, el espantapájaros, los barcos y el caracol.
+- **Carga del pack**: `scripts/raid_zombies.js` se suscribía a `world.afterEvents.scriptEventReceive`, pero ese evento vive en `system.afterEvents`. El `TypeError` al suscribirse abortaba el plugin principal entero y, con él, **todos** los módulos importados después: el caracol nunca registraba su componente de bloque (`Component 'udaw:snail_block' was not registered in script but used on a block`).
+- **Robustez**: todas las suscripciones de eventos de nivel superior del pack están ahora protegidas con `try/catch`, de modo que un fallo puntual al suscribir no pueda volver a desactivar sistemas ajenos en silencio.
 - **Cañón de mano (modo aceite)**: la recarga ya no se queda sin sonido. El estado de recarga pasa a indexarse por jugador **y** sonido, de modo que el modo normal y el de aceite no se bloquean entre sí, y el modo aceite usa su propio sonido (`reload4`).
 - **Caracol**: el diálogo (15 frases de historia, humor y referencias) ahora aparece al **interactuar con el bloque** colocado, no al usar el item que lo coloca. El nombre del item también está localizado.
+  - El diálogo se dispara tanto por el componente de bloque (`onPlayerInteract`) como por `world.beforeEvents.playerInteractWithBlock`, de forma que funciona con cualquier item en la mano y no depende de un único mecanismo.
 - **Entidades**: se corrigen los esquemas JSON inválidos en `zombie_boarder`, `ship_deck`, `fish_link`, `cannon`, `spawner` y `pillager_crew`.
+  - `fish_link`: `minecraft:pushable_by_entity` no admite `min_distance`/`max_distance`; se usan los booleanos `is_pushable`, `pushable_by_player` y `pushable_by_entity`.
 - **Recetas**: se corrige el bloque `unlock` mal formado en 8 recetas (armaduras de cobre, hierro y diamante, placa pesada y fragmento de placa).
 - **Sonidos**: se consolida la definición de sonidos en `sounds/sound_definitions.json` y `sounds/entity_sounds.json`, y se elimina el `sounds.json` obsoleto de la raíz que mezclaba dos formatos incompatibles.
 

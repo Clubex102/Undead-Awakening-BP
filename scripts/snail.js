@@ -70,6 +70,28 @@ try {
     console.warn(`[event] Could not subscribe to system.startup: ${error}`);
 }
 
+// Red de seguridad: world.beforeEvents.playerInteractWithBlock se dispara
+// siempre que el jugador interactua con el bloque, independientemente de lo
+// que lleve en la mano (mientras onPlayerInteract del componente puede
+// consumirse si el item en mano intercepta la interaccion). El cooldown de
+// useSnail evita que las dos vias se pisen.
+try {
+    world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+        try {
+            const block = event.block;
+            if (!block || block.typeId !== SNAIL_BLOCK) return;
+            const player = event.player;
+            if (!player) return;
+            const loc = block.location;
+            useSnail(player, { x: loc.x + 0.5, y: loc.y + 0.5, z: loc.z + 0.5 });
+        } catch (error) {
+            console.warn(`[snail] Could not handle block interact: ${error}`);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.playerInteractWithBlock: ${error}`);
+}
+
 try {
     world.afterEvents.playerLeave.subscribe(({ playerId }) => snailCooldowns.delete(playerId));
 } catch (error) {
