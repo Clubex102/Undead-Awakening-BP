@@ -2,9 +2,19 @@ import { system, world } from "@minecraft/server";
 
 const SNAIL_BLOCK = "udaw:snail_block";
 const SNAIL_FACTS = [
+    // Historia del mundo
     "udaw.snail.lore.1", "udaw.snail.lore.2", "udaw.snail.lore.3", "udaw.snail.lore.4", "udaw.snail.lore.5",
+    "udaw.snail.lore.6", "udaw.snail.lore.7", "udaw.snail.lore.8", "udaw.snail.lore.9", "udaw.snail.lore.10",
+    // Humor
     "udaw.snail.humor.1", "udaw.snail.humor.2", "udaw.snail.humor.3", "udaw.snail.humor.4", "udaw.snail.humor.5",
-    "udaw.snail.ref.1", "udaw.snail.ref.2", "udaw.snail.ref.3", "udaw.snail.ref.4", "udaw.snail.ref.5"
+    "udaw.snail.humor.6", "udaw.snail.humor.7", "udaw.snail.humor.8", "udaw.snail.humor.9", "udaw.snail.humor.10",
+    // Referencias a otros addons
+    "udaw.snail.ref.1", "udaw.snail.ref.2", "udaw.snail.ref.3", "udaw.snail.ref.4", "udaw.snail.ref.5",
+    "udaw.snail.ref.6", "udaw.snail.ref.7", "udaw.snail.ref.8", "udaw.snail.ref.9", "udaw.snail.ref.10",
+    // Consejos de supervivencia
+    "udaw.snail.tips.1", "udaw.snail.tips.2", "udaw.snail.tips.3", "udaw.snail.tips.4", "udaw.snail.tips.5",
+    // Sobre sí mismo
+    "udaw.snail.self.1", "udaw.snail.self.2", "udaw.snail.self.3", "udaw.snail.self.4", "udaw.snail.self.5",
 ];
 
 const snailCooldowns = new Map();
