@@ -37,5 +37,6 @@ import "./entities/big_ship_destroyed.js";
 import "./entities/hostile_ship_encounter.js";
 import "./raid_zombies.js";
 import "./snail.js";
+import "./corpse.js";
 
 

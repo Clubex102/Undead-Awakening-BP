@@ -1,11 +1,11 @@
 {
     "format_version": 2,
     "header": {
-        "name": "Undead Awakening 4.5 Behavior Pack",
+        "name": "Undead Awakening 4.6 Behavior Pack",
         "description": "By Caracol Studios",
         "version": [
             4,
-            5,
+            6,
             0
         ],
 	"min_engine_version": [
@@ -23,7 +23,7 @@
             "type": "data",
             "version": [
                 4,
-                5,
+                6,
                 0
             ],
             "uuid": "41f2d8b5-165d-496b-8a2b-6f778156c3ac"
@@ -34,7 +34,7 @@
             "uuid": "e02781e1-ebfa-4d69-a26b-c6272e74ceab",
             "version": [
                 4,
-                5,
+                6,
                 0
             ],
             "entry": "scripts/main.js"
@@ -45,7 +45,7 @@
             "uuid": "6243ff13-7098-4ee9-b0af-138da683d402",
             "version": [
                 4,
-                5,
+                6,
                 0
             ]
         },

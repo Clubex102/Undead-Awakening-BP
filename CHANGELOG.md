@@ -2,6 +2,21 @@
 
 Todas las versiones relevantes de Undead Awakening.
 
+## [4.6.0] - 2026-12-12
+
+### Ragdoll de muerte (piloto)
+- Nuevo script `scripts/corpse.js`: al morir un zombi del piloto se spawnea una **entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin física real).
+- Piloto limitado a 3 zombis: `udaw:zombiecomun`, `udaw:zombie_cuirassier` y `udaw:zombierange`.
+- **4 variantes de caída** elegidas por la dirección del golpe (atras / delante / rodillas / giro) o aleatoriamente si no hay atacante, guardadas en `mark_variant`.
+- El zombi original se vuelve invisible ~2s para ocultar la caída vanilla mientras el cadáver se desploma.
+- Los cadáveres no se pueden empujar ni dañar, no tienen gravedad ni colisión, y se autodestruyen a los 5 segundos (`minecraft:timer`).
+- Límite de **8 cadáveres vivos** simultáneos para que una oleada no llene el mundo de cuerpos.
+- **El loot y la XP no cambian**: la entity cadáver es puramente visual.
+- Nuevas entities: `entities/corpse_zombiecomun.json`, `entities/corpse_zombie_cuirassier.json`, `entities/corpse_zombierange.json`.
+
+### Mantenimiento
+- Versión de los manifiestos actualizada a `4.6.0` (Behavior Pack y Resource Pack).
+
 ## [4.5.0] - 2026-12-12
 
 ### Localización completa
@@ -30,4 +45,5 @@ Todas las versiones relevantes de Undead Awakening.
 - `entities/TEST/` (scripts de referencia sin uso) se traslada a `tools/reference/TEST/` para que Minecraft no los interprete como entidades.
 - Versión de los manifiestos actualizada a `4.5.0` (Behavior Pack y Resource Pack).
 
+[4.6.0]: https://github.com/Clubex102/Undead-Awakening-BP/releases/tag/v4.6.0
 [4.5.0]: https://github.com/Clubex102/Undead-Awakening-BP/releases/tag/v4.5.0
