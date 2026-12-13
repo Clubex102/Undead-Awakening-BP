@@ -20,6 +20,7 @@ Todas las versiones relevantes de Undead Awakening.
 - **Cañón de mano (modo aceite)**: la recarga ya no se queda sin sonido. El estado de recarga pasa a indexarse por jugador **y** sonido, de modo que el modo normal y el de aceite no se bloquean entre sí, y el modo aceite usa su propio sonido (`reload4`).
 - **Caracol**: el diálogo (15 frases de historia, humor y referencias) ahora aparece al **interactuar con el bloque** colocado, no al usar el item que lo coloca. El nombre del item también está localizado.
   - El diálogo se dispara tanto por el componente de bloque (`onPlayerInteract`) como por `world.beforeEvents.playerInteractWithBlock`, de forma que funciona con cualquier item en la mano y no depende de un único mecanismo.
+  - El repertorio crece de 15 a **40 líneas** en 5 categorías: `lore` (historia del mundo), `humor`, `ref` (referencias a otros addons), `tips` (consejos de supervivencia) y `self` (el caracol hablando de sí mismo).
 - **Entidades**: se corrigen los esquemas JSON inválidos en `zombie_boarder`, `ship_deck`, `fish_link`, `cannon`, `spawner` y `pillager_crew`.
   - `fish_link`: `minecraft:pushable_by_entity` no admite `min_distance`/`max_distance`; se usan los booleanos `is_pushable`, `pushable_by_player` y `pushable_by_entity`.
 - **Recetas**: se corrige el bloque `unlock` mal formado en 8 recetas (armaduras de cobre, hierro y diamante, placa pesada y fragmento de placa).
