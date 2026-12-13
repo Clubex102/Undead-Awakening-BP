@@ -1,21 +1,30 @@
 // Cadaveres con ragdoll simulado.
 //
 // Cuando muere uno de los zombis del piloto, el zombi original se vuelve
-// invisible (para ocultar la caida vanilla de 90 grados) y se spawnea una
-// entity cadaver en el mismo sitio que reproduce una animacion de ragdoll
-// con hold_on_last_frame. La variante de la caida se elige segun la
-// direccion del golpe: si el atacante esta delante del zombi, cae hacia
-// atras; si esta detras, hacia delante; los laterales reparten entre
-// desplome de rodillas y giro.
+// invisible (para tapar la caida vanilla de 90 grados) y se spawnea una
+// entity cadaver en el mismo sitio que reproduce una animacion de desplome
+// con hold_on_last_frame.
 //
-// La variante NO se puede escribir desde script: Entity no expone
-// mark_variant. Se pasa con un evento de entity que anade un component
-// group con el componente minecraft:mark_variant, que es lo que luego lee
-// query.mark_variant en el animation controller del Resource Pack.
+// No hay motor de fisicas: la capa de fisicas es animacion pura (Molang).
+// Este script solo hace tres cosas:
 //
-// La entity cadaver se autodestruye a los 5 segundos via minecraft:timer
-// (no depende de que el script siga vivo). Limite de 8 cadaveres vivos
-// para que una oleada no llene el mundo de cuerpos.
+//   1. Copia la velocidad horizontal del zombi al cadaver. Esa velocidad es
+//      el empujon del arma, asi que el cadaver sale despedido exactamente
+//      hacia donde el zombi iba, y conserva la orientacion que tenia al
+//      morir.
+//   2. Actualiza cada tick el rozamiento (para que se frene solo), el giro
+//      lento mientras desliza y tres entity properties que el Resource Pack
+//      lee con q.property(...):
+//        udaw:corpse_flap       velocidad actual normalizada (0..1)
+//        udaw:corpse_dir        +1 si el empujon va hacia delante del zombi,
+//                               -1 si va hacia atras, 0 si no hay empujon
+//        udaw:corpse_yaw_speed  giro actual en grados por segundo
+//   3. Esconde el cadaver del mundo (barrido de bloques) para que no flote
+//      si el zombi muere en el aire.
+//
+// El cadaver se autodestruye a los 5 segundos via minecraft:timer (no depende
+// de que el script siga vivo). Limite de 8 cadaveres vivos para que una
+// oleada no llene el mundo de cuerpos.
 
 import { world, system } from "@minecraft/server";
 
@@ -29,7 +38,32 @@ const MAX_CORPSES = 8;
 const DEATH_HIDING_TICKS = 40;
 const GROUND_SCAN = 8;
 
-const activeCorpses = new Set();
+// --- fisicas del cadaver -------------------------------------------------
+// Duracion del deslizamiento (30 ticks = 1.5 s).
+const SLIDE_TICKS = 30;
+// Rozamiento por tick: la velocidad se multiplica por este valor cada tick.
+const SLIDE_DAMPING = 0.82;
+// Velocidad maxima del cadaver en bloques por tick (limite de seguridad).
+const MAX_SLIDE_SPEED = 0.6;
+// Velocidad a la que el "flap" (la inclinacion del torso) llega a 1.
+const FLAP_REFERENCE = 0.6;
+// Giro lento mientras desliza, en grados por tick.
+const SPIN_MIN_DEG = 1.5;
+const SPIN_MAX_DEG = 4.5;
+const TICKS_PER_SECOND = 20;
+// Por debajo de esta velocidad no hay empujon real que conservar.
+const MIN_PUSH_SPEED = 0.02;
+
+const PROP_FLAP = "udaw:corpse_flap";
+const PROP_DIR = "udaw:corpse_dir";
+const PROP_YAW_SPEED = "udaw:corpse_yaw_speed";
+
+// Cadaveres con fisicas activas: entity -> { ticks, dir, spin, vx, vz, ... }.
+const activeCorpses = new Map();
+
+// Marca una sola vez que el motor no integra la velocidad del cadaver y
+// que el movimiento se esta haciendo a mano.
+let reportedManualMode = false;
 
 // DIAGNOSTICO: una traza por tipo de zombi en el content log, para saber
 // que ids mueren y cuales no entran en el piloto. Se puede quitar cuando
@@ -42,34 +76,16 @@ function trace(typeId, message) {
     console.warn(`[corpse] ${typeId}: ${message}`);
 }
 
-function randomVariant() {
-    return 1 + Math.floor(Math.random() * 4);
-}
-
-// 1 = cae hacia atras, 2 = hacia delante, 3 = de rodillas, 4 = giro.
-function pickVariant(dead, killer) {
+function setProperty(entity, id, value) {
     try {
-        if (!killer || !killer.isValid) return randomVariant();
-        const dx = killer.location.x - dead.location.x;
-        const dz = killer.location.z - dead.location.z;
-        const yaw = (dead.getRotation().y * Math.PI) / 180;
-        const forwardX = -Math.sin(yaw);
-        const forwardZ = Math.cos(yaw);
-        const rightX = Math.cos(yaw);
-        const rightZ = Math.sin(yaw);
-        const dotForward = dx * forwardX + dz * forwardZ;
-        const dotRight = dx * rightX + dz * rightZ;
-        if (Math.abs(dotForward) >= Math.abs(dotRight)) {
-            return dotForward > 0 ? 1 : 2;
-        }
-        return dotRight > 0 ? 3 : 4;
+        entity.setProperty(id, value);
     } catch {
-        return randomVariant();
+        // la entity puede haberse invalidado entre tick y tick
     }
 }
 
 function purgeInvalidCorpses() {
-    for (const corpse of activeCorpses) {
+    for (const corpse of activeCorpses.keys()) {
         if (!corpse.isValid) activeCorpses.delete(corpse);
     }
 }
@@ -94,32 +110,145 @@ function groundLocation(dimension, location) {
     return location;
 }
 
-function applyVariant(corpse, variant) {
+// El cadaver no tiene colision (para no quedarse enganchado con el zombi
+// muerto ni con el jugador), asi que el script comprueba el suelo y las
+// paredes antes de dejarlo avanzar: si delante hay un bloque o si se acaba
+// el suelo, el cadaver se frena en el borde.
+function slideBlocked(dimension, position, vx, vz) {
     try {
-        corpse.triggerEvent("udaw:ragdoll_" + variant);
-    } catch (error) {
-        console.warn("[corpse] no se pudo aplicar la variante:", error);
-        return;
+        const x = Math.floor(position.x + vx);
+        const z = Math.floor(position.z + vz);
+        const y = Math.floor(position.y);
+        const front = dimension.getBlock({ x, y, z });
+        if (front && !front.isAir && !front.isLiquid) return true;
+        const floor = dimension.getBlock({ x, y: y - 1, z });
+        if (!floor || floor.isAir) return true;
+        return false;
+    } catch {
+        return false;
     }
+}
 
-    // Comprobacion diferida: si el componente no llego a aplicarse se
-    // avisa en el content log en lugar de fallar en silencio.
-    system.runTimeout(() => {
-        try {
-            if (!corpse.isValid) return;
-            const value = corpse.getComponent("minecraft:mark_variant")?.value;
-            if (value !== variant) {
-                console.warn(
-                    "[corpse] mark_variant no aplicado: se leyo",
-                    value,
-                    "y se esperaba",
-                    variant
-                );
-            }
-        } catch {
-            // sin lectura posible, no es un error
+function stopCorpse(corpse) {
+    try {
+        corpse.clearVelocity();
+    } catch {
+        // sin velocidad no hay nada que parar
+    }
+    setProperty(corpse, PROP_FLAP, 0);
+    setProperty(corpse, PROP_DIR, 0);
+    setProperty(corpse, PROP_YAW_SPEED, 0);
+}
+
+// Bucle de fisicas: rozamiento, giro lento y escritura de las properties
+// que lee la animacion.
+//
+// El cadaver no tiene componente de movimiento, asi que no se presupone que
+// el motor integre su velocidad: se comprueba. Si el motor mueve el cadaver
+// se usa applyImpulse (la velocidad es real y la hereda el motor); si no se
+// mueve, el script lo desplaza a mano con setLocation.
+function updateCorpses() {
+    for (const [corpse, state] of activeCorpses) {
+        if (!corpse.isValid) {
+            activeCorpses.delete(corpse);
+            continue;
         }
-    }, 2);
+
+        let location;
+        try {
+            location = corpse.location;
+        } catch {
+            activeCorpses.delete(corpse);
+            continue;
+        }
+
+        state.ticks++;
+        const speed = Math.hypot(state.vx, state.vz);
+        if (state.ticks > SLIDE_TICKS || speed < 0.01) {
+            stopCorpse(corpse);
+            activeCorpses.delete(corpse);
+            continue;
+        }
+
+        // Rozamiento: la velocidad se va apagando sola.
+        state.vx *= SLIDE_DAMPING;
+        state.vz *= SLIDE_DAMPING;
+
+        if (slideBlocked(corpse.dimension, location, state.vx, state.vz)) {
+            stopCorpse(corpse);
+            activeCorpses.delete(corpse);
+            continue;
+        }
+
+        if (state.manual) {
+            // Modo manual: el script mueve el cadaver.
+            try {
+                corpse.setLocation({
+                    x: location.x + state.vx,
+                    y: location.y,
+                    z: location.z + state.vz,
+                });
+            } catch {
+                // si no se puede mover, el cadaver se queda aqui
+            }
+        } else {
+            // Modo motor: se le aplica la velocidad y se comprueba si el
+            // motor la integra. Si el cadaver no se mueve, se pasa a manual.
+            try {
+                corpse.clearVelocity();
+                corpse.applyImpulse({ x: state.vx, y: 0, z: state.vz });
+            } catch {
+                state.manual = true;
+            }
+            const moved = Math.hypot(
+                location.x - state.lastX,
+                location.z - state.lastZ
+            );
+            if (moved < 0.002 && Math.hypot(state.vx, state.vz) > 0.01) {
+                state.stuckTicks++;
+                if (state.stuckTicks >= 2) {
+                    state.manual = true;
+                    if (!reportedManualMode) {
+                        reportedManualMode = true;
+                        console.warn(
+                            "[corpse] el motor no integra la velocidad del cadaver: movimiento manual"
+                        );
+                    }
+                    try {
+                        corpse.clearVelocity();
+                    } catch {
+                        // nada que limpiar
+                    }
+                }
+            } else {
+                state.stuckTicks = 0;
+            }
+        }
+
+        try {
+            location = corpse.location;
+        } catch {
+            activeCorpses.delete(corpse);
+            continue;
+        }
+        state.lastX = location.x;
+        state.lastZ = location.z;
+
+        // Giro lento mientras desliza: el cuerpo rota y los miembros se
+        // balancean (es lo que lee la capa animation.corpse.rotate).
+        const ratio = Math.min(1, Math.hypot(state.vx, state.vz) / FLAP_REFERENCE);
+        const spin = state.spin * (SPIN_MIN_DEG + (SPIN_MAX_DEG - SPIN_MIN_DEG) * ratio);
+        try {
+            const yaw = corpse.getRotation().y;
+            corpse.setRotation({ x: 0, y: yaw + spin });
+        } catch {
+            // orientacion opcional
+        }
+
+        setProperty(corpse, PROP_FLAP, ratio);
+        setProperty(corpse, PROP_DIR, state.dir);
+        setProperty(corpse, PROP_YAW_SPEED, spin * TICKS_PER_SECOND);
+    }
 }
 
 try {
@@ -150,22 +279,60 @@ try {
             } catch {
                 // sin rotacion disponible, el cadaver queda orientado al norte
             }
-            const variant = pickVariant(dead, event.damageSource?.damagingEntity);
 
             const corpse = dead.dimension.spawnEntity(corpseId, location);
-            trace(dead.typeId, `cadaver creado ${corpseId} variante ${variant}`);
 
-            // Cada paso va a su try/catch: si alguno falla el cadaver ya
-            // existe y sigue siendo mejor un cadaver incompleto que nada.
-            applyVariant(corpse, variant);
-
+            // El cadaver conserva la orientacion que tenia el zombi.
             try {
                 corpse.setRotation({ x: 0, y: yaw });
             } catch {
                 // orientacion opcional
             }
 
-            activeCorpses.add(corpse);
+            // Velocidad del zombi al morir: incluye el empujon del arma.
+            let vx = 0;
+            let vz = 0;
+            try {
+                const velocity = dead.getVelocity();
+                vx = velocity.x;
+                vz = velocity.z;
+            } catch {
+                // sin velocidad, el cadaver se queda donde cayo
+            }
+            let speed = Math.hypot(vx, vz);
+            if (speed > MAX_SLIDE_SPEED) {
+                const scale = MAX_SLIDE_SPEED / speed;
+                vx *= scale;
+                vz *= scale;
+                speed = MAX_SLIDE_SPEED;
+            }
+
+            // Direccion del empujon respecto a la orientacion del zombi:
+            // +1 si lo empujaron hacia delante, -1 si lo empujaron hacia atras.
+            let dir = 0;
+            if (speed > MIN_PUSH_SPEED) {
+                const radians = (yaw * Math.PI) / 180;
+                const forwardX = -Math.sin(radians);
+                const forwardZ = Math.cos(radians);
+                dir = vx * forwardX + vz * forwardZ >= 0 ? 1 : -1;
+            }
+
+            activeCorpses.set(corpse, {
+                ticks: 0,
+                dir,
+                spin: Math.random() < 0.5 ? -1 : 1,
+                vx,
+                vz,
+                manual: false,
+                stuckTicks: 0,
+                lastX: location.x,
+                lastZ: location.z,
+            });
+
+            trace(
+                dead.typeId,
+                `cadaver creado ${corpseId} empuje ${speed.toFixed(2)} dir ${dir}`
+            );
 
             // Oculta la caida vanilla del zombi mientras el cadaver hace el
             // ragdoll. Si el motor rechaza el efecto en una entity muriendo,
@@ -182,3 +349,5 @@ try {
 } catch (error) {
     console.warn("[corpse] no se pudo suscribir a entityDie:", error);
 }
+
+system.runInterval(updateCorpses, 1);

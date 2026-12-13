@@ -4,7 +4,36 @@
         "description": {
             "identifier": "udaw:corpse_zombie_cuirassier",
             "is_spawnable": false,
-            "is_summonable": true
+            "is_summonable": true,
+            "properties": {
+                "udaw:corpse_flap": {
+                    "type": "float",
+                    "range": [
+                        0.0,
+                        1.0
+                    ],
+                    "default": 0.0,
+                    "client_sync": true
+                },
+                "udaw:corpse_dir": {
+                    "type": "float",
+                    "range": [
+                        -1.0,
+                        1.0
+                    ],
+                    "default": 0.0,
+                    "client_sync": true
+                },
+                "udaw:corpse_yaw_speed": {
+                    "type": "float",
+                    "range": [
+                        -180.0,
+                        180.0
+                    ],
+                    "default": 0.0,
+                    "client_sync": true
+                }
+            }
         },
         "components": {
             "minecraft:health": {
@@ -22,7 +51,6 @@
             "minecraft:knockback_resistance": {
                 "value": 1.0
             },
-            "minecraft:pushable_by_entity": {},
             "minecraft:physics": {
                 "has_collision": false,
                 "has_gravity": false
@@ -39,26 +67,6 @@
         "component_groups": {
             "udaw:despawned": {
                 "minecraft:instant_despawn": {}
-            },
-            "udaw:ragdoll_1": {
-                "minecraft:mark_variant": {
-                    "value": 1
-                }
-            },
-            "udaw:ragdoll_2": {
-                "minecraft:mark_variant": {
-                    "value": 2
-                }
-            },
-            "udaw:ragdoll_3": {
-                "minecraft:mark_variant": {
-                    "value": 3
-                }
-            },
-            "udaw:ragdoll_4": {
-                "minecraft:mark_variant": {
-                    "value": 4
-                }
             }
         },
         "events": {
@@ -66,34 +74,6 @@
                 "add": {
                     "component_groups": [
                         "udaw:despawned"
-                    ]
-                }
-            },
-            "udaw:ragdoll_1": {
-                "add": {
-                    "component_groups": [
-                        "udaw:ragdoll_1"
-                    ]
-                }
-            },
-            "udaw:ragdoll_2": {
-                "add": {
-                    "component_groups": [
-                        "udaw:ragdoll_2"
-                    ]
-                }
-            },
-            "udaw:ragdoll_3": {
-                "add": {
-                    "component_groups": [
-                        "udaw:ragdoll_3"
-                    ]
-                }
-            },
-            "udaw:ragdoll_4": {
-                "add": {
-                    "component_groups": [
-                        "udaw:ragdoll_4"
                     ]
                 }
             }

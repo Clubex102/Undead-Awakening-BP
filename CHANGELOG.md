@@ -7,7 +7,9 @@ Todas las versiones relevantes de Undead Awakening.
 ### Ragdoll de muerte (piloto)
 - Nuevo script `scripts/corpse.js`: al morir un zombi del piloto se spawnea una **entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin física real).
 - Piloto limitado a 3 zombis: `udaw:zombiecomun`, `udaw:zombie_cuirassier` y `udaw:zombierange`.
-- **4 variantes de caída** elegidas por la dirección del golpe (atras / delante / rodillas / giro) o aleatoriamente si no hay atacante, guardadas en `mark_variant`.
+- **Físicas simuladas estilo Conflict Honor**: el cadáver hereda la **velocidad y la dirección** del zombi al morir (el empujón del arma), se frena con rozamiento durante ~1.5 s y gira despacio mientras se desliza.
+  - Sin motor de física: toda la capa es Molang. El script sólo escribe tres *entity properties* (`udaw:corpse_flap`, `udaw:corpse_dir`, `udaw:corpse_yaw_speed`) que el Resource Pack lee con `q.property(...)`.
+  - El cadáver se frena también en paredes y en bordes de suelo, para no atravesar el mundo.
 - El zombi original se vuelve invisible ~2s para ocultar la caída vanilla mientras el cadáver se desploma.
 - Los cadáveres no se pueden empujar ni dañar, no tienen gravedad ni colisión, y se autodestruyen a los 5 segundos (`minecraft:timer`).
 - Límite de **8 cadáveres vivos** simultáneos para que una oleada no llene el mundo de cuerpos.
