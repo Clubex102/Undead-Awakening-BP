@@ -203,25 +203,33 @@ const shovelTracked = new Set();
 
 /* ================= SPAWN ================= */
 
-world.afterEvents.entitySpawn.subscribe((event) => {
-
-    const entity = event.entity;
-
-    if (entity.typeId !== SHOVEL_ID) return;
-
-    shovelTracked.add(entity);
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((event) => {
+    
+        const entity = event.entity;
+    
+        if (entity.typeId !== SHOVEL_ID) return;
+    
+        shovelTracked.add(entity);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 /* ================= DEATH ================= */
 
-world.afterEvents.entityDie.subscribe((event) => {
-
-    const entity = event.deadEntity;
-
-    if (entity.typeId !== SHOVEL_ID) return;
-
-    shovelTracked.delete(entity);
-});
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+    
+        const entity = event.deadEntity;
+    
+        if (entity.typeId !== SHOVEL_ID) return;
+    
+        shovelTracked.delete(entity);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
 /* ================= SHOVEL LOOP (puenteo TEST + TP al poner, sin desatasco) ================= */
 

@@ -402,37 +402,41 @@ system.runInterval(() => {
     } catch (_) {}
 }, 3);
 
-world.afterEvents.entitySpawn.subscribe((ev) => {
-    const e = ev.entity;
-    if (!e || e.typeId !== HOOK_ID) return;
-    // El tiro es vanilla: asociar al boarder libre mas cercano (dueno real)
-    // y sellar tick de tiro + nacimiento (watchdog y gracia self-hit).
-    let now = 0;
-    try { now = system.currentTick; } catch (_) {}
-    try {
-        try { hookBirth.set(e.id, now); } catch (_) {}
-        if (hookBirth.size > 100) hookBirth.clear();
-        if (pendingHooks.size > 100) pendingHooks.clear();
-        let best = null;
-        let bestD = 36;
-        const cands = e.dimension.getEntities({ location: e.location, maxDistance: 6 });
-        for (const c of cands) {
-            if (c.typeId !== BOARDER_ID) continue;
-            let ok = false;
-            try { ok = c.isValid && !jobs.has(c.id); } catch (_) {}
-            if (!ok) continue;
-            const dx = c.location.x - e.location.x;
-            const dy = c.location.y - e.location.y;
-            const dz = c.location.z - e.location.z;
-            const d = dx * dx + dy * dy + dz * dz;
-            if (d < bestD) { bestD = d; best = c; }
-        }
-        if (best) {
-            pendingHooks.set(e.id, best.id);
-            try { lastShot.set(best.id, now); } catch (_) {}
-        }
-    } catch (_) {}
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((ev) => {
+        const e = ev.entity;
+        if (!e || e.typeId !== HOOK_ID) return;
+        // El tiro es vanilla: asociar al boarder libre mas cercano (dueno real)
+        // y sellar tick de tiro + nacimiento (watchdog y gracia self-hit).
+        let now = 0;
+        try { now = system.currentTick; } catch (_) {}
+        try {
+            try { hookBirth.set(e.id, now); } catch (_) {}
+            if (hookBirth.size > 100) hookBirth.clear();
+            if (pendingHooks.size > 100) pendingHooks.clear();
+            let best = null;
+            let bestD = 36;
+            const cands = e.dimension.getEntities({ location: e.location, maxDistance: 6 });
+            for (const c of cands) {
+                if (c.typeId !== BOARDER_ID) continue;
+                let ok = false;
+                try { ok = c.isValid && !jobs.has(c.id); } catch (_) {}
+                if (!ok) continue;
+                const dx = c.location.x - e.location.x;
+                const dy = c.location.y - e.location.y;
+                const dz = c.location.z - e.location.z;
+                const d = dx * dx + dy * dy + dz * dz;
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            if (best) {
+                pendingHooks.set(e.id, best.id);
+                try { lastShot.set(best.id, now); } catch (_) {}
+            }
+        } catch (_) {}
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 function boardRiders(b, job, dim) {
     // Sube hasta MAX_RIDERS zombies (nunca jinetes ni boarders)
@@ -486,116 +490,128 @@ function resolveOwner(hookEnt, dim) {
     return null;
 }
 
-world.afterEvents.projectileHitBlock.subscribe((ev) => {
-    const p = ev.projectile;
-    if (!p || p.typeId !== HOOK_ID) return;
-
-    const dim = ev.dimension;
-    const b = resolveOwner(p, dim);
-    try { p.remove(); } catch (_) {}
-    try { pendingHooks.delete(p.id); } catch (_) {}
-    try { hookBirth.delete(p.id); } catch (_) {}
-    if (!b) return;
-    if (jobs.has(b.id)) return; // ya izando, no apilar
-
-    let ax = 0, ay = 0, az = 0;
-    try {
-        ax = Math.floor(ev.location.x) + 0.5;
-        ay = Math.floor(ev.location.y) + 1;
-        az = Math.floor(ev.location.z) + 0.5;
-    } catch (_) { return; }
-
-    const prey = findBoardPrey(b);
-    if (!prey) {
-        // Sin presa no hay abordaje: puff y fuera, sin crear job muerto.
-        try { dim.spawnParticle(TRAIL_PARTICLE, { x: ax, y: ay + 0.3, z: az }); } catch (_) {}
-        dlog("ancla sin presa, suelta");
-        return;
-    }
-    const retries = readRetries(b.id);
-    jobs.set(b.id, { hookId: null, anchor: { x: ax, y: ay, z: az }, preyId: prey.id, age: 0, launched: false, launchAge: 0, pushAge: 0, pendingH: null, lastH2: 0, overChecks: 0, riders: [], retries: retries });
-    const n = boardRiders(b, jobs.get(b.id), dim);
-
-    try { dim.playSound("random.anvil_land", b.location, { pitch: 0.7 }); } catch (_) {}
-    try { dim.playSound("random.orb", b.location); } catch (_) {}
-    try { b.playAnimation("animation.boarder.boarding"); } catch (_) {}
-    for (let i = 0; i < 3; i++) {
-        try { dim.spawnParticle(TRAIL_PARTICLE, { x: ax, y: ay + 0.3, z: az }); } catch (_) {}
-    }
-    dlog("ancla + " + n + " a bordo" + (retries > 0 ? " (reintento " + retries + ")" : ""));
-});
-
-world.afterEvents.projectileHitEntity.subscribe((ev) => {
-    const p = ev.projectile;
-    if (!p || p.typeId !== HOOK_ID) return;
-
-    const dim = ev.dimension;
-    const b = resolveOwner(p, dim);
-    let target = null;
-    try { target = ev.getEntityHit().entity; } catch (_) {}
-    // Gracia al nacer: roce con el dueno en <10 ticks no rompe el gancho
-    // (los tiros dirigidos nacen pegados a el). Sin gracia se borraba solo.
-    if (b && target) {
-        try {
-            if (target.id === b.id) {
-                let born = -1000;
-                try {
-                    const v = hookBirth.get(p.id);
-                    if (v !== undefined) born = v;
-                } catch (_) {}
-                let now = 0;
-                try { now = system.currentTick; } catch (_) {}
-                if (now - born < 10) return;
-            }
-        } catch (_) {}
-    }
-    try { p.remove(); } catch (_) {}
-    try { pendingHooks.delete(p.id); } catch (_) {}
-    try { hookBirth.delete(p.id); } catch (_) {}
-    if (!b) return;
-
-    let bl = null;
-    try { bl = b.location; } catch (_) { return; }
-
-    // Ignorar al propio dueno (el tiro nace pegado a el)
-    if (target) {
-        try { if (target.id === b.id) return; } catch (_) {}
-    }
-    if (jobs.has(b.id)) return;
-
-    if (target && target.isValid) {
-        // Jaloneo hacia el abordador (un tiron, sin atar)
-        try {
-            const tl = target.location;
-            const dx = bl.x - tl.x;
-            const dz = bl.z - tl.z;
-            const len = Math.sqrt(dx * dx + dz * dz) || 1;
-            target.applyKnockback({ x: dx / len * 0.8, z: dz / len * 0.8 }, 0.4);
-        } catch (_) {}
+try {
+    world.afterEvents.projectileHitBlock.subscribe((ev) => {
+        const p = ev.projectile;
+        if (!p || p.typeId !== HOOK_ID) return;
+    
+        const dim = ev.dimension;
+        const b = resolveOwner(p, dim);
+        try { p.remove(); } catch (_) {}
+        try { pendingHooks.delete(p.id); } catch (_) {}
+        try { hookBirth.delete(p.id); } catch (_) {}
+        if (!b) return;
+        if (jobs.has(b.id)) return; // ya izando, no apilar
+    
         let ax = 0, ay = 0, az = 0;
         try {
-            const tl = target.location;
-            ax = Math.floor(tl.x) + 0.5;
-            ay = Math.floor(tl.y);
-            az = Math.floor(tl.z) + 0.5;
+            ax = Math.floor(ev.location.x) + 0.5;
+            ay = Math.floor(ev.location.y) + 1;
+            az = Math.floor(ev.location.z) + 0.5;
         } catch (_) { return; }
-        jobs.set(b.id, { hookId: null, anchor: { x: ax, y: ay, z: az }, preyId: target.id, age: 0, launched: false, launchAge: 0, pushAge: 0, pendingH: null, lastH2: 0, overChecks: 0, riders: [], retries: readRetries(b.id) });
+    
+        const prey = findBoardPrey(b);
+        if (!prey) {
+            // Sin presa no hay abordaje: puff y fuera, sin crear job muerto.
+            try { dim.spawnParticle(TRAIL_PARTICLE, { x: ax, y: ay + 0.3, z: az }); } catch (_) {}
+            dlog("ancla sin presa, suelta");
+            return;
+        }
+        const retries = readRetries(b.id);
+        jobs.set(b.id, { hookId: null, anchor: { x: ax, y: ay, z: az }, preyId: prey.id, age: 0, launched: false, launchAge: 0, pushAge: 0, pendingH: null, lastH2: 0, overChecks: 0, riders: [], retries: retries });
         const n = boardRiders(b, jobs.get(b.id), dim);
+    
         try { dim.playSound("random.anvil_land", b.location, { pitch: 0.7 }); } catch (_) {}
+        try { dim.playSound("random.orb", b.location); } catch (_) {}
         try { b.playAnimation("animation.boarder.boarding"); } catch (_) {}
-        try { dim.spawnParticle(TRAIL_PARTICLE, { x: ax, y: ay + 0.5, z: az }); } catch (_) {}
-        dlog("enganche + " + n + " a bordo");
-    }
-});
+        for (let i = 0; i < 3; i++) {
+            try { dim.spawnParticle(TRAIL_PARTICLE, { x: ax, y: ay + 0.3, z: az }); } catch (_) {}
+        }
+        dlog("ancla + " + n + " a bordo" + (retries > 0 ? " (reintento " + retries + ")" : ""));
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.projectileHitBlock: ${error}`);
+}
 
-world.afterEvents.entityDie.subscribe((ev) => {
-    const e = ev.deadEntity;
-    if (!e) return;
-    try { aboardRiders.delete(e.id); } catch (_) {}
-    try { lastShot.delete(e.id); } catch (_) {}
-    if (e.typeId !== BOARDER_ID) return;
-    cancelJob(e.id);
-});
+try {
+    world.afterEvents.projectileHitEntity.subscribe((ev) => {
+        const p = ev.projectile;
+        if (!p || p.typeId !== HOOK_ID) return;
+    
+        const dim = ev.dimension;
+        const b = resolveOwner(p, dim);
+        let target = null;
+        try { target = ev.getEntityHit().entity; } catch (_) {}
+        // Gracia al nacer: roce con el dueno en <10 ticks no rompe el gancho
+        // (los tiros dirigidos nacen pegados a el). Sin gracia se borraba solo.
+        if (b && target) {
+            try {
+                if (target.id === b.id) {
+                    let born = -1000;
+                    try {
+                        const v = hookBirth.get(p.id);
+                        if (v !== undefined) born = v;
+                    } catch (_) {}
+                    let now = 0;
+                    try { now = system.currentTick; } catch (_) {}
+                    if (now - born < 10) return;
+                }
+            } catch (_) {}
+        }
+        try { p.remove(); } catch (_) {}
+        try { pendingHooks.delete(p.id); } catch (_) {}
+        try { hookBirth.delete(p.id); } catch (_) {}
+        if (!b) return;
+    
+        let bl = null;
+        try { bl = b.location; } catch (_) { return; }
+    
+        // Ignorar al propio dueno (el tiro nace pegado a el)
+        if (target) {
+            try { if (target.id === b.id) return; } catch (_) {}
+        }
+        if (jobs.has(b.id)) return;
+    
+        if (target && target.isValid) {
+            // Jaloneo hacia el abordador (un tiron, sin atar)
+            try {
+                const tl = target.location;
+                const dx = bl.x - tl.x;
+                const dz = bl.z - tl.z;
+                const len = Math.sqrt(dx * dx + dz * dz) || 1;
+                target.applyKnockback({ x: dx / len * 0.8, z: dz / len * 0.8 }, 0.4);
+            } catch (_) {}
+            let ax = 0, ay = 0, az = 0;
+            try {
+                const tl = target.location;
+                ax = Math.floor(tl.x) + 0.5;
+                ay = Math.floor(tl.y);
+                az = Math.floor(tl.z) + 0.5;
+            } catch (_) { return; }
+            jobs.set(b.id, { hookId: null, anchor: { x: ax, y: ay, z: az }, preyId: target.id, age: 0, launched: false, launchAge: 0, pushAge: 0, pendingH: null, lastH2: 0, overChecks: 0, riders: [], retries: readRetries(b.id) });
+            const n = boardRiders(b, jobs.get(b.id), dim);
+            try { dim.playSound("random.anvil_land", b.location, { pitch: 0.7 }); } catch (_) {}
+            try { b.playAnimation("animation.boarder.boarding"); } catch (_) {}
+            try { dim.spawnParticle(TRAIL_PARTICLE, { x: ax, y: ay + 0.5, z: az }); } catch (_) {}
+            dlog("enganche + " + n + " a bordo");
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.projectileHitEntity: ${error}`);
+}
+
+try {
+    world.afterEvents.entityDie.subscribe((ev) => {
+        const e = ev.deadEntity;
+        if (!e) return;
+        try { aboardRiders.delete(e.id); } catch (_) {}
+        try { lastShot.delete(e.id); } catch (_) {}
+        if (e.typeId !== BOARDER_ID) return;
+        cancelJob(e.id);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
 // Watchdog hibrido cada 5s: si el vanilla no dispara teniendo presa a tiro
 // (8-24 bloques), tiro dirigido por encima de la presa. Nunca ametralla:

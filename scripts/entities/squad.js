@@ -908,32 +908,40 @@ function updateSquads() {
     } catch (_) {}
 }
 
-world.afterEvents.entityDie.subscribe((event) => {
-    const id = event.deadEntity.id;
-    musketReady.delete(id);
-    retreatEnd.delete(id);
-    lastRetreat.delete(id);
-    lastCombat.delete(id);
-    mountBlockedUntil.delete(id);
-});
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+        const id = event.deadEntity.id;
+        musketReady.delete(id);
+        retreatEnd.delete(id);
+        lastRetreat.delete(id);
+        lastCombat.delete(id);
+        mountBlockedUntil.delete(id);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
-world.beforeEvents.entityHurt.subscribe((event) => {
-    if (event.hurtEntity.typeId !== SWORDSMAN) return;
-    if (!BLOCKABLE.has(event.damageSource.cause)) return;
-    const source = event.damageSource.damagingEntity;
-    if (source && source.typeId === BULLET_ID) return;
-    if (Math.random() >= BLOCK_CHANCE) return;
-    event.cancel = true;
-    const entity = event.hurtEntity;
-    try {
-        system.runTimeout(() => {
-            if (!isAlive(entity)) return;
-            try {
-                entity.playAnimation("animation.swordman.block");
-            } catch (_) {}
-        }, 1);
-    } catch (_) {}
-});
+try {
+    world.beforeEvents.entityHurt.subscribe((event) => {
+        if (event.hurtEntity.typeId !== SWORDSMAN) return;
+        if (!BLOCKABLE.has(event.damageSource.cause)) return;
+        const source = event.damageSource.damagingEntity;
+        if (source && source.typeId === BULLET_ID) return;
+        if (Math.random() >= BLOCK_CHANCE) return;
+        event.cancel = true;
+        const entity = event.hurtEntity;
+        try {
+            system.runTimeout(() => {
+                if (!isAlive(entity)) return;
+                try {
+                    entity.playAnimation("animation.swordman.block");
+                } catch (_) {}
+            }, 1);
+        } catch (_) {}
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 system.runTimeout(resetLoadedGuards, 1);
 system.runInterval(updateSquads, 20);

@@ -23,18 +23,22 @@ const handCannonSneakPrev = new Map(); // playerId -> bool isSneaking prev
 
 const PROJECTILE_DAMAGE_MULTIPLIER = 0.5;
 
-world.afterEvents.entityHurt.subscribe((event) => {
-    try {
-        if (event.damageSource.cause !== "projectile") return;
-        if (!hasHeavyChestplate(event.hurtEntity)) return;
-
-        const health = event.hurtEntity.getComponent(EntityHealthComponent.componentId);
-        if (!health) return;
-
-        const healed = Math.round(event.damage * (1 - PROJECTILE_DAMAGE_MULTIPLIER));
-        health.setCurrentValue(health.currentValue + healed);
-    } catch (_) {}
-});
+try {
+    world.afterEvents.entityHurt.subscribe((event) => {
+        try {
+            if (event.damageSource.cause !== "projectile") return;
+            if (!hasHeavyChestplate(event.hurtEntity)) return;
+    
+            const health = event.hurtEntity.getComponent(EntityHealthComponent.componentId);
+            if (!health) return;
+    
+            const healed = Math.round(event.damage * (1 - PROJECTILE_DAMAGE_MULTIPLIER));
+            health.setCurrentValue(health.currentValue + healed);
+        } catch (_) {}
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 /* ================= UTILIDADES ================= */
 
@@ -365,607 +369,619 @@ try {
 
 /* ================= COMPONENTES ================= */
 
-system.beforeEvents.startup.subscribe((startupEvent) => {
-
-    /* ---------- ARQUEBUS (descargado) ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:arquebus", {
-        onCompleteUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:arcabuz") return;
-
-            if (!removeItem(source, AMMO_ITEM)) return;
-
-            stopReloadSound(source, "reload3");
-
-            const loaded = convertItem(item, "udaw:arcabuz_loaded");
-            mainhand.setItem(loaded);
-
-            const id = source.id;
-            loadedPlayers[id] = true;
-            system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
-        },
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:arcabuz") return;
-
-            if (!hasItem(source, AMMO_ITEM)) {
-                mainhand.setItem(convertItem(item, "udaw:arcabuz_unusable"));
-            } else {
-                startReloadSound(source, "reload3", "udaw:arcabuz");
-                try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
-            }
-        }
-    });
-
-    /* ---------- ARQUEBUS CARGADO ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:arquebus_loaded", {
-        onUse(event) {
-            const { source } = event;
-            if (loadedPlayers[source.id]) return;
-
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:arcabuz_loaded") return;
-
-            spawnMuzzleEffects(source, "arquebusshot");
-            source.runCommand("camerashake add @s 0.9 0.15 rotational");
-            shootCommon(source, "udaw:bullet2", 1, 1);
-
-            const degraded = decreaseItemDurability(source, item);
-            mainhand.setItem(degraded ? convertItem(degraded, "udaw:arcabuz") : undefined);
-        }
-    });
-
-    /* ---------- ARQUEBUS UNUSABLE ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:arquebus_unusable", {
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:arcabuz_unusable") return;
-
-            if (hasItem(source, AMMO_ITEM)) {
-                mainhand.setItem(convertItem(item, "udaw:arcabuz"));
-            }
-        }
-    });
-
-    /* ---------- FLINTLOCK (descargado) ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:weapon", {
-        onCompleteUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:flintlockgun") return;
-
-            if (!removeItem(source, AMMO_ITEM)) return;
-
-            stopReloadSound(source, "reload2");
-
-            const loaded = convertItem(item, "udaw:flintlockgun_loaded");
-            mainhand.setItem(loaded);
-
-            const id = source.id;
-            loadedPlayers[id] = true;
-            system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
-        },
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:flintlockgun") return;
-
-            if (!hasItem(source, AMMO_ITEM)) {
-                mainhand.setItem(convertItem(item, "udaw:flintlockgun_unusable"));
-            } else {
-                startReloadSound(source, "reload2", "udaw:flintlockgun");
-                try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
-            }
-        }
-    });
-
-    /* ---------- FLINTLOCK CARGADO ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:weapon_loaded", {
-        onUse(event) {
-            const { source } = event;
-            if (loadedPlayers[source.id]) return;
-
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:flintlockgun_loaded") return;
-
-            spawnMuzzleEffects(source, "flintlockshoot");
-            source.dimension.playSound("flintlockshoot", source.location, { volume: 5, maxDistance: 1000 });
-            source.runCommand("camerashake add @s 0.5 0.15 rotational");
-            shootCommon(source, "udaw:bullet", 1, 1);
-
-            const degraded = decreaseItemDurability(source, item);
-            mainhand.setItem(degraded ? convertItem(degraded, "udaw:flintlockgun") : undefined);
-        }
-    });
-
-    /* ---------- FLINTLOCK UNUSABLE ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:weapon_unusable", {
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:flintlockgun_unusable") return;
-
-            if (hasItem(source, AMMO_ITEM)) {
-                mainhand.setItem(convertItem(item, "udaw:flintlockgun"));
-            }
-        }
-    });
-
-    /* ---------- REPEATING CROSSBOW (Zhuge Nu) ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:repeating_crossbow", {
-        onCompleteUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:repeating_crossbow") return;
-
-            if (!hasItemCount(source, "minecraft:arrow", 10)) {
-                try { source.onScreenDisplay.setActionBar(t("udaw.weapon.need_10_arrows")); } catch (_) {}
-                return;
-            }
-            if (!removeItemCount(source, "minecraft:arrow", 10)) return;
-
-            source.dimension.playSound("random.bow", source.location);
-
-            const loaded = convertItem(item, "udaw:repeating_crossbow_loaded");
-            const durComp = loaded.getComponent(ItemDurabilityComponent.componentId);
-            if (durComp) durComp.damage = 0;
-            mainhand.setItem(loaded);
-        },
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:repeating_crossbow") return;
-
-            if (!hasItemCount(source, "minecraft:arrow", 10)) {
-                try { source.onScreenDisplay.setActionBar(t("udaw.weapon.need_10_arrows")); } catch (_) {}
-            } else {
-                try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
-            }
-        }
-    });
-
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:repeating_crossbow_loaded", {
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:repeating_crossbow_loaded") return;
-
-            shootCommon(source, "minecraft:arrow", 1, 0);
-            source.dimension.playSound("random.bow", source.location, { volume: 2, pitch: 1.2 });
-
-            const durComp = item.getComponent(ItemDurabilityComponent.componentId);
-            if (durComp) {
-                durComp.damage += 1;
-                if (durComp.damage >= durComp.maxDurability) {
-                    const unloaded = convertItem(item, "udaw:repeating_crossbow");
-                    const unComp = unloaded.getComponent(ItemDurabilityComponent.componentId);
-                    if (unComp) unComp.damage = 0;
-                    mainhand.setItem(unloaded);
-                    source.dimension.playSound("random.click", source.location);
+try {
+    system.beforeEvents.startup.subscribe((startupEvent) => {
+    
+        /* ---------- ARQUEBUS (descargado) ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:arquebus", {
+            onCompleteUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:arcabuz") return;
+    
+                if (!removeItem(source, AMMO_ITEM)) return;
+    
+                stopReloadSound(source, "reload3");
+    
+                const loaded = convertItem(item, "udaw:arcabuz_loaded");
+                mainhand.setItem(loaded);
+    
+                const id = source.id;
+                loadedPlayers[id] = true;
+                system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
+            },
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:arcabuz") return;
+    
+                if (!hasItem(source, AMMO_ITEM)) {
+                    mainhand.setItem(convertItem(item, "udaw:arcabuz_unusable"));
                 } else {
-                    mainhand.setItem(item);
+                    startReloadSound(source, "reload3", "udaw:arcabuz");
+                    try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
                 }
-            } else {
-                const unloaded = convertItem(item, "udaw:repeating_crossbow");
-                mainhand.setItem(unloaded);
             }
-        }
-    });
-
-    /* ---------- HAND CANNON (descargado) - PRIMARIO: 9 pepitas+polvora reload1 9s, 5x bullet 5° ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon", {
-        onCompleteUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon") return;
-            if (!hasHandCannonAmmo(source)) return;
-            if (!removeHandCannonAmmo(source)) return;
-            stopReloadSound(source, "reload1");
-            try { source.runCommand(`stopsound @a reload1`); } catch (_) {}
-            try { source.runCommand(`stopsound @a reload2`); } catch (_) {}
-            try { source.runCommand(`stopsound @a reload4`); } catch (_) {}
-            const loaded = convertItem(item, "udaw:hand_cannon_loaded");
-            mainhand.setItem(loaded);
-            const id = source.id;
-            loadedPlayers[id] = true;
-            system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
-        },
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon") return;
-            // Toggle a secundario si estás agachado + oil en offhand (reactivo, sin loops)
-            if (source.isSneaking) {
-                if (hasOilInOffhand(source)) {
-                    const swapped = convertItem(item, "udaw:hand_cannon_oil");
-                    mainhand.setItem(swapped);
-                    handCannonBar(source, raw(
-                        { text: "§6" },
-                        { translate: "udaw.weapon.mode.oil" },
-                        { text: " §7| " },
-                        { translate: "udaw.weapon.oil_mode" },
-                    ));
-                    try { source.playSound("random.orb"); } catch (_) {}
+        });
+    
+        /* ---------- ARQUEBUS CARGADO ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:arquebus_loaded", {
+            onUse(event) {
+                const { source } = event;
+                if (loadedPlayers[source.id]) return;
+    
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:arcabuz_loaded") return;
+    
+                spawnMuzzleEffects(source, "arquebusshot");
+                source.runCommand("camerashake add @s 0.9 0.15 rotational");
+                shootCommon(source, "udaw:bullet2", 1, 1);
+    
+                const degraded = decreaseItemDurability(source, item);
+                mainhand.setItem(degraded ? convertItem(degraded, "udaw:arcabuz") : undefined);
+            }
+        });
+    
+        /* ---------- ARQUEBUS UNUSABLE ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:arquebus_unusable", {
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:arcabuz_unusable") return;
+    
+                if (hasItem(source, AMMO_ITEM)) {
+                    mainhand.setItem(convertItem(item, "udaw:arcabuz"));
+                }
+            }
+        });
+    
+        /* ---------- FLINTLOCK (descargado) ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:weapon", {
+            onCompleteUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:flintlockgun") return;
+    
+                if (!removeItem(source, AMMO_ITEM)) return;
+    
+                stopReloadSound(source, "reload2");
+    
+                const loaded = convertItem(item, "udaw:flintlockgun_loaded");
+                mainhand.setItem(loaded);
+    
+                const id = source.id;
+                loadedPlayers[id] = true;
+                system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
+            },
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:flintlockgun") return;
+    
+                if (!hasItem(source, AMMO_ITEM)) {
+                    mainhand.setItem(convertItem(item, "udaw:flintlockgun_unusable"));
+                } else {
+                    startReloadSound(source, "reload2", "udaw:flintlockgun");
+                    try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
+                }
+            }
+        });
+    
+        /* ---------- FLINTLOCK CARGADO ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:weapon_loaded", {
+            onUse(event) {
+                const { source } = event;
+                if (loadedPlayers[source.id]) return;
+    
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:flintlockgun_loaded") return;
+    
+                spawnMuzzleEffects(source, "flintlockshoot");
+                source.dimension.playSound("flintlockshoot", source.location, { volume: 5, maxDistance: 1000 });
+                source.runCommand("camerashake add @s 0.5 0.15 rotational");
+                shootCommon(source, "udaw:bullet", 1, 1);
+    
+                const degraded = decreaseItemDurability(source, item);
+                mainhand.setItem(degraded ? convertItem(degraded, "udaw:flintlockgun") : undefined);
+            }
+        });
+    
+        /* ---------- FLINTLOCK UNUSABLE ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:weapon_unusable", {
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:flintlockgun_unusable") return;
+    
+                if (hasItem(source, AMMO_ITEM)) {
+                    mainhand.setItem(convertItem(item, "udaw:flintlockgun"));
+                }
+            }
+        });
+    
+        /* ---------- REPEATING CROSSBOW (Zhuge Nu) ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:repeating_crossbow", {
+            onCompleteUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:repeating_crossbow") return;
+    
+                if (!hasItemCount(source, "minecraft:arrow", 10)) {
+                    try { source.onScreenDisplay.setActionBar(t("udaw.weapon.need_10_arrows")); } catch (_) {}
                     return;
+                }
+                if (!removeItemCount(source, "minecraft:arrow", 10)) return;
+    
+                source.dimension.playSound("random.bow", source.location);
+    
+                const loaded = convertItem(item, "udaw:repeating_crossbow_loaded");
+                const durComp = loaded.getComponent(ItemDurabilityComponent.componentId);
+                if (durComp) durComp.damage = 0;
+                mainhand.setItem(loaded);
+            },
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:repeating_crossbow") return;
+    
+                if (!hasItemCount(source, "minecraft:arrow", 10)) {
+                    try { source.onScreenDisplay.setActionBar(t("udaw.weapon.need_10_arrows")); } catch (_) {}
                 } else {
-                    handCannonBar(source, raw(
-                        { text: "§a" },
-                        { translate: "udaw.weapon.mode.shrapnel" },
-                        { text: " §7| " },
-                        { translate: "udaw.weapon.shrapnel_mode" },
-                    ));
+                    try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
                 }
             }
-            if (!hasHandCannonAmmo(source)) {
-                mainhand.setItem(convertItem(item, "udaw:hand_cannon_unusable"));
-                handCannonBar(source, raw(
-                    { text: "§c" },
-                    { translate: "udaw.weapon.no_ammo" },
-                    { text: " §7| " },
-                    { translate: "udaw.weapon.shrapnel_ammo" },
-                ));
-                return;
+        });
+    
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:repeating_crossbow_loaded", {
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:repeating_crossbow_loaded") return;
+    
+                shootCommon(source, "minecraft:arrow", 1, 0);
+                source.dimension.playSound("random.bow", source.location, { volume: 2, pitch: 1.2 });
+    
+                const durComp = item.getComponent(ItemDurabilityComponent.componentId);
+                if (durComp) {
+                    durComp.damage += 1;
+                    if (durComp.damage >= durComp.maxDurability) {
+                        const unloaded = convertItem(item, "udaw:repeating_crossbow");
+                        const unComp = unloaded.getComponent(ItemDurabilityComponent.componentId);
+                        if (unComp) unComp.damage = 0;
+                        mainhand.setItem(unloaded);
+                        source.dimension.playSound("random.click", source.location);
+                    } else {
+                        mainhand.setItem(item);
+                    }
+                } else {
+                    const unloaded = convertItem(item, "udaw:repeating_crossbow");
+                    mainhand.setItem(unloaded);
+                }
             }
-            handCannonBar(source, raw(
-                { text: "§a" },
-                { translate: "udaw.weapon.mode.shrapnel" },
-                { text: " §7| " },
-                { translate: "udaw.weapon.reloading" },
-            ));
-            startReloadSound(source, "reload1", "udaw:hand_cannon");
-            try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
-        }
-    });
-
-    /* ---------- HAND CANNON OIL (descargado) - SECUNDARIO: 1 oil+1 polvo reload4 10.6s, 5x bullet3 5° ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_oil", {
-        onCompleteUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon_oil") return;
-            if (!hasOilModeAmmo(source)) return;
-            if (!removeOilModeAmmo(source)) return;
-            stopReloadSound(source, "reload4");
-            try { source.runCommand(`stopsound @a reload4`); } catch (_) {}
-            const loaded = convertItem(item, "udaw:hand_cannon_loaded_oil");
-            mainhand.setItem(loaded);
-            const id = source.id;
-            loadedPlayers[id] = true;
-            system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
-        },
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon_oil") return;
-            // Toggle a primario si estás agachado (reactivo)
-            if (source.isSneaking) {
-                const swapped = convertItem(item, "udaw:hand_cannon");
-                mainhand.setItem(swapped);
+        });
+    
+        /* ---------- HAND CANNON (descargado) - PRIMARIO: 9 pepitas+polvora reload1 9s, 5x bullet 5° ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon", {
+            onCompleteUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon") return;
+                if (!hasHandCannonAmmo(source)) return;
+                if (!removeHandCannonAmmo(source)) return;
+                stopReloadSound(source, "reload1");
+                try { source.runCommand(`stopsound @a reload1`); } catch (_) {}
+                try { source.runCommand(`stopsound @a reload2`); } catch (_) {}
+                try { source.runCommand(`stopsound @a reload4`); } catch (_) {}
+                const loaded = convertItem(item, "udaw:hand_cannon_loaded");
+                mainhand.setItem(loaded);
+                const id = source.id;
+                loadedPlayers[id] = true;
+                system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
+            },
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon") return;
+                // Toggle a secundario si estás agachado + oil en offhand (reactivo, sin loops)
+                if (source.isSneaking) {
+                    if (hasOilInOffhand(source)) {
+                        const swapped = convertItem(item, "udaw:hand_cannon_oil");
+                        mainhand.setItem(swapped);
+                        handCannonBar(source, raw(
+                            { text: "§6" },
+                            { translate: "udaw.weapon.mode.oil" },
+                            { text: " §7| " },
+                            { translate: "udaw.weapon.oil_mode" },
+                        ));
+                        try { source.playSound("random.orb"); } catch (_) {}
+                        return;
+                    } else {
+                        handCannonBar(source, raw(
+                            { text: "§a" },
+                            { translate: "udaw.weapon.mode.shrapnel" },
+                            { text: " §7| " },
+                            { translate: "udaw.weapon.shrapnel_mode" },
+                        ));
+                    }
+                }
+                if (!hasHandCannonAmmo(source)) {
+                    mainhand.setItem(convertItem(item, "udaw:hand_cannon_unusable"));
+                    handCannonBar(source, raw(
+                        { text: "§c" },
+                        { translate: "udaw.weapon.no_ammo" },
+                        { text: " §7| " },
+                        { translate: "udaw.weapon.shrapnel_ammo" },
+                    ));
+                    return;
+                }
                 handCannonBar(source, raw(
                     { text: "§a" },
                     { translate: "udaw.weapon.mode.shrapnel" },
                     { text: " §7| " },
-                    { translate: "udaw.weapon.shrapnel_ammo" },
+                    { translate: "udaw.weapon.reloading" },
                 ));
-                try { source.playSound("random.orb"); } catch (_) {}
-                return;
+                startReloadSound(source, "reload1", "udaw:hand_cannon");
+                try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
             }
-            if (!hasOilModeAmmo(source)) {
-                mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil_unusable"));
-                handCannonBar(source, raw(
-                    { text: "§c" },
-                    { translate: "udaw.weapon.no_oil_powder" },
-                    { text: " §7| " },
-                    { translate: "udaw.weapon.oil_ammo" },
-                ));
-                return;
-            }
-            handCannonBar(source, raw(
-                { text: "§6" },
-                { translate: "udaw.weapon.mode.oil" },
-                { text: " §7| " },
-                { translate: "udaw.weapon.reloading" },
-            ));
-            startReloadSound(source, "reload4", "udaw:hand_cannon_oil");
-            try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
-        }
-    });
-
-    /* ---------- HAND CANNON CARGADO - DISPARA 5 bullet con 5° dispersion ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_loaded", {
-        onUse(event) {
-            const { source } = event;
-            if (loadedPlayers[source.id]) return;
-
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon_loaded") return;
-
-            spawnMuzzleEffects(source, "arquebusshot");
-            source.runCommand("camerashake add @s 0.9 0.2 rotational");
-            // 5 proyectiles udaw:bullet con 5 grados de dispersion
-            shootCommon(source, "udaw:bullet", 5, 5);
-
-            const degraded = decreaseItemDurability(source, item);
-            mainhand.setItem(degraded ? convertItem(degraded, "udaw:hand_cannon") : undefined);
-        }
-    });
-
-    /* ---------- HAND CANNON CARGADO OIL - DISPARA 5 bullet3 con 5° y trail fire ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_loaded_oil", {
-        onUse(event) {
-            const { source } = event;
-            if (loadedPlayers[source.id]) return;
-
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon_loaded_oil") return;
-
-            spawnMuzzleEffects(source, "arquebusshot");
-            // extra flame en boca para modo aceite
-            try { source.dimension.spawnParticle("udaw:fire", {
-                x: source.location.x,
-                y: source.location.y + 1.4,
-                z: source.location.z
-            }); } catch (_) {}
-            source.runCommand("camerashake add @s 0.9 0.25 rotational");
-            // 5 proyectiles udaw:bullet3 con 5 grados, catch_fire true, trail udaw:fire via bullet_trail.js
-            shootCommon(source, "udaw:bullet3", 5, 5);
-
-            const degraded = decreaseItemDurability(source, item);
-            mainhand.setItem(degraded ? convertItem(degraded, "udaw:hand_cannon_oil") : undefined);
-        }
-    });
-
-    /* ---------- HAND CANNON UNUSABLE ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_unusable", {
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon_unusable") return;
-            if (source.isSneaking && hasOilInOffhand(source) && hasOilModeAmmo(source)) {
-                const swapped = convertItem(item, "udaw:hand_cannon_oil_unusable");
-                mainhand.setItem(swapped);
-                handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
-                return;
-            }
-            if (hasHandCannonAmmo(source)) {
-                mainhand.setItem(convertItem(item, "udaw:hand_cannon"));
-                handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
-            } else if (hasOilModeAmmo(source) && hasOilInOffhand(source)) {
-                mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil"));
-                handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
-            }
-        }
-    });
-
-    /* ---------- HAND CANNON OIL UNUSABLE ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_oil_unusable", {
-        onUse(event) {
-            const { source } = event;
-            const mainhand = source.getComponent(EntityEquippableComponent.componentId)
-                                   ?.getEquipmentSlot(EquipmentSlot.Mainhand);
-            const item = mainhand?.getItem();
-            if (!mainhand || !item) return;
-            if (item.typeId !== "udaw:hand_cannon_oil_unusable") return;
-            if (source.isSneaking) {
-                const swapped = convertItem(item, "udaw:hand_cannon_unusable");
-                mainhand.setItem(swapped);
-                handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
-                return;
-            }
-            if (hasOilModeAmmo(source)) {
-                mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil"));
-                handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
-            } else if (hasHandCannonAmmo(source)) {
-                mainhand.setItem(convertItem(item, "udaw:hand_cannon"));
-                handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
-            }
-        }
-    });
-
-    /* ---------- SABLES ---------- */
-    startupEvent.itemComponentRegistry.registerCustomComponent("udaw:sable", {
-        onUse(event) {
-            const { source, itemStack } = event;
-            if (source.typeId !== "minecraft:player" || !itemStack) return;
-
-            source.playAnimation("animation.humanoid.sable_tpp");
-            source.dimension.playSound("item.trident.riptide_1", source.location);
-
-            const damage = itemStack.typeId === "udaw:diamond_sable" ? 8
-                         : itemStack.typeId === "udaw:iron_sable" ? 7
-                         : 6;
-
-            const pos = source.location;
-            const rot = source.getRotation();
-            const yaw = (rot.y * Math.PI) / 180;
-            const dirX = -Math.sin(yaw);
-            const dirZ = Math.cos(yaw);
-
-            system.runTimeout(() => {
-                const entities = source.dimension.getEntities({
-                    location: pos,
-                    maxDistance: 4,
-                    excludeFamilies: ["player"],
-                });
-
-                for (const entity of entities) {
-                    if (entity === source) continue;
-
-                    const dx = entity.location.x - pos.x;
-                    const dz = entity.location.z - pos.z;
-
-                    const dot = dx * dirX + dz * dirZ;
-                    if (dot <= 0 || dot > 3) continue;
-
-                    const perp = Math.abs(dx * (-dirZ) + dz * dirX);
-                    if (perp > 1.5) continue;
-
-                    const dy = entity.location.y - pos.y;
-                    if (Math.abs(dy) > 1.5) continue;
-
-                    entity.applyDamage(damage);
+        });
+    
+        /* ---------- HAND CANNON OIL (descargado) - SECUNDARIO: 1 oil+1 polvo reload4 10.6s, 5x bullet3 5° ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_oil", {
+            onCompleteUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon_oil") return;
+                if (!hasOilModeAmmo(source)) return;
+                if (!removeOilModeAmmo(source)) return;
+                stopReloadSound(source, "reload4");
+                try { source.runCommand(`stopsound @a reload4`); } catch (_) {}
+                const loaded = convertItem(item, "udaw:hand_cannon_loaded_oil");
+                mainhand.setItem(loaded);
+                const id = source.id;
+                loadedPlayers[id] = true;
+                system.runTimeout(() => { delete loadedPlayers[id]; }, 7);
+            },
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon_oil") return;
+                // Toggle a primario si estás agachado (reactivo)
+                if (source.isSneaking) {
+                    const swapped = convertItem(item, "udaw:hand_cannon");
+                    mainhand.setItem(swapped);
+                    handCannonBar(source, raw(
+                        { text: "§a" },
+                        { translate: "udaw.weapon.mode.shrapnel" },
+                        { text: " §7| " },
+                        { translate: "udaw.weapon.shrapnel_ammo" },
+                    ));
+                    try { source.playSound("random.orb"); } catch (_) {}
+                    return;
                 }
-            }, 7);
-        }
+                if (!hasOilModeAmmo(source)) {
+                    mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil_unusable"));
+                    handCannonBar(source, raw(
+                        { text: "§c" },
+                        { translate: "udaw.weapon.no_oil_powder" },
+                        { text: " §7| " },
+                        { translate: "udaw.weapon.oil_ammo" },
+                    ));
+                    return;
+                }
+                handCannonBar(source, raw(
+                    { text: "§6" },
+                    { translate: "udaw.weapon.mode.oil" },
+                    { text: " §7| " },
+                    { translate: "udaw.weapon.reloading" },
+                ));
+                startReloadSound(source, "reload4", "udaw:hand_cannon_oil");
+                try { source.playAnimation("animation.humanoid.crossbow_hold", { blendOutTime: 0.2, stopExpression: "1" }); } catch (_) {}
+            }
+        });
+    
+        /* ---------- HAND CANNON CARGADO - DISPARA 5 bullet con 5° dispersion ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_loaded", {
+            onUse(event) {
+                const { source } = event;
+                if (loadedPlayers[source.id]) return;
+    
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon_loaded") return;
+    
+                spawnMuzzleEffects(source, "arquebusshot");
+                source.runCommand("camerashake add @s 0.9 0.2 rotational");
+                // 5 proyectiles udaw:bullet con 5 grados de dispersion
+                shootCommon(source, "udaw:bullet", 5, 5);
+    
+                const degraded = decreaseItemDurability(source, item);
+                mainhand.setItem(degraded ? convertItem(degraded, "udaw:hand_cannon") : undefined);
+            }
+        });
+    
+        /* ---------- HAND CANNON CARGADO OIL - DISPARA 5 bullet3 con 5° y trail fire ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_loaded_oil", {
+            onUse(event) {
+                const { source } = event;
+                if (loadedPlayers[source.id]) return;
+    
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon_loaded_oil") return;
+    
+                spawnMuzzleEffects(source, "arquebusshot");
+                // extra flame en boca para modo aceite
+                try { source.dimension.spawnParticle("udaw:fire", {
+                    x: source.location.x,
+                    y: source.location.y + 1.4,
+                    z: source.location.z
+                }); } catch (_) {}
+                source.runCommand("camerashake add @s 0.9 0.25 rotational");
+                // 5 proyectiles udaw:bullet3 con 5 grados, catch_fire true, trail udaw:fire via bullet_trail.js
+                shootCommon(source, "udaw:bullet3", 5, 5);
+    
+                const degraded = decreaseItemDurability(source, item);
+                mainhand.setItem(degraded ? convertItem(degraded, "udaw:hand_cannon_oil") : undefined);
+            }
+        });
+    
+        /* ---------- HAND CANNON UNUSABLE ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_unusable", {
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon_unusable") return;
+                if (source.isSneaking && hasOilInOffhand(source) && hasOilModeAmmo(source)) {
+                    const swapped = convertItem(item, "udaw:hand_cannon_oil_unusable");
+                    mainhand.setItem(swapped);
+                    handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
+                    return;
+                }
+                if (hasHandCannonAmmo(source)) {
+                    mainhand.setItem(convertItem(item, "udaw:hand_cannon"));
+                    handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
+                } else if (hasOilModeAmmo(source) && hasOilInOffhand(source)) {
+                    mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil"));
+                    handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
+                }
+            }
+        });
+    
+        /* ---------- HAND CANNON OIL UNUSABLE ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:hand_cannon_oil_unusable", {
+            onUse(event) {
+                const { source } = event;
+                const mainhand = source.getComponent(EntityEquippableComponent.componentId)
+                                       ?.getEquipmentSlot(EquipmentSlot.Mainhand);
+                const item = mainhand?.getItem();
+                if (!mainhand || !item) return;
+                if (item.typeId !== "udaw:hand_cannon_oil_unusable") return;
+                if (source.isSneaking) {
+                    const swapped = convertItem(item, "udaw:hand_cannon_unusable");
+                    mainhand.setItem(swapped);
+                    handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
+                    return;
+                }
+                if (hasOilModeAmmo(source)) {
+                    mainhand.setItem(convertItem(item, "udaw:hand_cannon_oil"));
+                    handCannonBar(source, raw({ text: "§6" }, { translate: "udaw.weapon.mode.oil" }));
+                } else if (hasHandCannonAmmo(source)) {
+                    mainhand.setItem(convertItem(item, "udaw:hand_cannon"));
+                    handCannonBar(source, raw({ text: "§a" }, { translate: "udaw.weapon.mode.shrapnel" }));
+                }
+            }
+        });
+    
+        /* ---------- SABLES ---------- */
+        startupEvent.itemComponentRegistry.registerCustomComponent("udaw:sable", {
+            onUse(event) {
+                const { source, itemStack } = event;
+                if (source.typeId !== "minecraft:player" || !itemStack) return;
+    
+                source.playAnimation("animation.humanoid.sable_tpp");
+                source.dimension.playSound("item.trident.riptide_1", source.location);
+    
+                const damage = itemStack.typeId === "udaw:diamond_sable" ? 8
+                             : itemStack.typeId === "udaw:iron_sable" ? 7
+                             : 6;
+    
+                const pos = source.location;
+                const rot = source.getRotation();
+                const yaw = (rot.y * Math.PI) / 180;
+                const dirX = -Math.sin(yaw);
+                const dirZ = Math.cos(yaw);
+    
+                system.runTimeout(() => {
+                    const entities = source.dimension.getEntities({
+                        location: pos,
+                        maxDistance: 4,
+                        excludeFamilies: ["player"],
+                    });
+    
+                    for (const entity of entities) {
+                        if (entity === source) continue;
+    
+                        const dx = entity.location.x - pos.x;
+                        const dz = entity.location.z - pos.z;
+    
+                        const dot = dx * dirX + dz * dirZ;
+                        if (dot <= 0 || dot > 3) continue;
+    
+                        const perp = Math.abs(dx * (-dirZ) + dz * dirX);
+                        if (perp > 1.5) continue;
+    
+                        const dy = entity.location.y - pos.y;
+                        if (Math.abs(dy) > 1.5) continue;
+    
+                        entity.applyDamage(damage);
+                    }
+                }, 7);
+            }
+        });
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to system.startup: ${error}`);
+}
 
 /* ---------- HALBERD ATTACK LISTENER ---------- */
 const halberdCooldowns = new Map(); // playerId -> tick
 
-world.afterEvents.entityHurt.subscribe((event) => {
-    try {
-        const { damageSource, hurtEntity } = event;
-        if (damageSource.cause !== "entityAttack") return;
-        const player = damageSource.damagingEntity;
-        if (!player || player.typeId !== "minecraft:player") return;
-
-        const equippable = player.getComponent(EntityEquippableComponent.componentId);
-        if (!equippable) return;
-        const mainhand = equippable.getEquipment(EquipmentSlot.Mainhand);
-        if (!mainhand || mainhand.typeId !== "udaw:halberd") return;
-
-        const currentTick = system.currentTick;
-        const lastHit = halberdCooldowns.get(player.id) ?? 0;
-        if (currentTick - lastHit < 20) return; // 1 second cooldown (20 ticks)
-        halberdCooldowns.set(player.id, currentTick);
-
-        const pos = player.location;
-        const rot = player.getRotation();
-        const yaw = (rot.y * Math.PI) / 180;
-        const dirX = -Math.sin(yaw);
-        const dirZ = Math.cos(yaw);
-
-        player.dimension.playSound("item.trident.riptide_1", pos);
-
+try {
+    world.afterEvents.entityHurt.subscribe((event) => {
         try {
-            player.dimension.spawnParticle("udaw:headless_slash", {
-                x: pos.x + dirX * 3.0,
-                y: pos.y + 1.2,
-                z: pos.z + dirZ * 3.0
+            const { damageSource, hurtEntity } = event;
+            if (damageSource.cause !== "entityAttack") return;
+            const player = damageSource.damagingEntity;
+            if (!player || player.typeId !== "minecraft:player") return;
+    
+            const equippable = player.getComponent(EntityEquippableComponent.componentId);
+            if (!equippable) return;
+            const mainhand = equippable.getEquipment(EquipmentSlot.Mainhand);
+            if (!mainhand || mainhand.typeId !== "udaw:halberd") return;
+    
+            const currentTick = system.currentTick;
+            const lastHit = halberdCooldowns.get(player.id) ?? 0;
+            if (currentTick - lastHit < 20) return; // 1 second cooldown (20 ticks)
+            halberdCooldowns.set(player.id, currentTick);
+    
+            const pos = player.location;
+            const rot = player.getRotation();
+            const yaw = (rot.y * Math.PI) / 180;
+            const dirX = -Math.sin(yaw);
+            const dirZ = Math.cos(yaw);
+    
+            player.dimension.playSound("item.trident.riptide_1", pos);
+    
+            try {
+                player.dimension.spawnParticle("udaw:headless_slash", {
+                    x: pos.x + dirX * 3.0,
+                    y: pos.y + 1.2,
+                    z: pos.z + dirZ * 3.0
+                });
+            } catch (_) {}
+    
+            try {
+                player.playAnimation("attack");
+                player.playAnimation("animation.udaw.halberd_attack");
+                player.playAnimation("animation.humanoid.sable_tpp");
+            } catch (_) {}
+    
+            const damage = 11;
+            const entities = player.dimension.getEntities({
+                location: pos,
+                maxDistance: 6,
+                excludeFamilies: ["player"],
             });
+    
+            for (const entity of entities) {
+                if (entity === player || entity === hurtEntity) continue;
+    
+                const dx = entity.location.x - pos.x;
+                const dz = entity.location.z - pos.z;
+    
+                const dot = dx * dirX + dz * dirZ;
+                if (dot <= 0 || dot > 5) continue;
+    
+                const perp = Math.abs(dx * (-dirZ) + dz * dirX);
+                if (perp > 2.0) continue;
+    
+                const dy = entity.location.y - pos.y;
+                if (Math.abs(dy) > 2.0) continue;
+    
+                entity.applyDamage(damage, { cause: "entityAttack", damagingEntity: player });
+            }
         } catch (_) {}
-
-        try {
-            player.playAnimation("attack");
-            player.playAnimation("animation.udaw.halberd_attack");
-            player.playAnimation("animation.humanoid.sable_tpp");
-        } catch (_) {}
-
-        const damage = 11;
-        const entities = player.dimension.getEntities({
-            location: pos,
-            maxDistance: 6,
-            excludeFamilies: ["player"],
-        });
-
-        for (const entity of entities) {
-            if (entity === player || entity === hurtEntity) continue;
-
-            const dx = entity.location.x - pos.x;
-            const dz = entity.location.z - pos.z;
-
-            const dot = dx * dirX + dz * dirZ;
-            if (dot <= 0 || dot > 5) continue;
-
-            const perp = Math.abs(dx * (-dirZ) + dz * dirX);
-            if (perp > 2.0) continue;
-
-            const dy = entity.location.y - pos.y;
-            if (Math.abs(dy) > 2.0) continue;
-
-            entity.applyDamage(damage, { cause: "entityAttack", damagingEntity: player });
-        }
-    } catch (_) {}
-});
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 /* ================= SOLTAR BOTON ================= */
 
-world.afterEvents.itemReleaseUse.subscribe((event) => {
-    const item   = event.itemStack;
-    const player = event.source;
-    if (!item) return;
-
-    const typeId = item.typeId;
-
-    if (typeId === "udaw:arcabuz") {
-        stopReloadSound(player, "reload3");
-    } else if (typeId === "udaw:flintlockgun") {
-        stopReloadSound(player, "reload2");
-    } else if (typeId === "udaw:hand_cannon") {
-        stopReloadSound(player, "reload1");
-        if (handCannonNormalTimers.has(player.id)) {
-            try { system.clearRun(handCannonNormalTimers.get(player.id)); } catch (_) {}
-            handCannonNormalTimers.delete(player.id);
+try {
+    world.afterEvents.itemReleaseUse.subscribe((event) => {
+        const item   = event.itemStack;
+        const player = event.source;
+        if (!item) return;
+    
+        const typeId = item.typeId;
+    
+        if (typeId === "udaw:arcabuz") {
+            stopReloadSound(player, "reload3");
+        } else if (typeId === "udaw:flintlockgun") {
+            stopReloadSound(player, "reload2");
+        } else if (typeId === "udaw:hand_cannon") {
+            stopReloadSound(player, "reload1");
+            if (handCannonNormalTimers.has(player.id)) {
+                try { system.clearRun(handCannonNormalTimers.get(player.id)); } catch (_) {}
+                handCannonNormalTimers.delete(player.id);
+            }
+            try { updateHandCannonOilTag(player); } catch (_) {}
+        } else if (typeId === "udaw:hand_cannon_oil") {
+            stopReloadSound(player, "reload4");
+            if (handCannonNormalTimers.has(player.id)) {
+                try { system.clearRun(handCannonNormalTimers.get(player.id)); } catch (_) {}
+                handCannonNormalTimers.delete(player.id);
+            }
+            try { updateHandCannonOilTag(player); } catch (_) {}
         }
-        try { updateHandCannonOilTag(player); } catch (_) {}
-    } else if (typeId === "udaw:hand_cannon_oil") {
-        stopReloadSound(player, "reload4");
-        if (handCannonNormalTimers.has(player.id)) {
-            try { system.clearRun(handCannonNormalTimers.get(player.id)); } catch (_) {}
-            handCannonNormalTimers.delete(player.id);
+    
+        if (typeId === "udaw:arcabuz_loaded" || typeId === "udaw:flintlockgun_loaded" || typeId === "udaw:hand_cannon_loaded" || typeId === "udaw:hand_cannon_loaded_oil" || typeId === "udaw:hand_cannon_oil_loaded") {
+            delete loadedPlayers[player.id];
         }
-        try { updateHandCannonOilTag(player); } catch (_) {}
-    }
-
-    if (typeId === "udaw:arcabuz_loaded" || typeId === "udaw:flintlockgun_loaded" || typeId === "udaw:hand_cannon_loaded" || typeId === "udaw:hand_cannon_loaded_oil" || typeId === "udaw:hand_cannon_oil_loaded") {
-        delete loadedPlayers[player.id];
-    }
-});
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.itemReleaseUse: ${error}`);
+}

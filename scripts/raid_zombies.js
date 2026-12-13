@@ -973,80 +973,98 @@ system.runInterval(() => {
     } catch {}
 }, 100);
 
-world.afterEvents.itemUse.subscribe((event) => {
-    const player = event.source;
-    const item = event.itemStack;
-
-    if (!player || !item || item.typeId !== RAID_ITEM_ID) return;
-
-    if (state.active) {
-        announce(player, t("udaw.raid.active"));
-        return;
-    }
-
-    event.cancel = true;
-
-    try { player.runCommand(`clear @s ${RAID_ITEM_ID} 0 1`); } catch {}
-
-    system.runTimeout(() => {
-        if (!isEntityValid(player)) return;
-        advanceRaid(player);
-    }, 1);
-});
-
-world.afterEvents.entityDie.subscribe((event) => {
-    const entity = event.deadEntity;
-    if (!isEntityValid(entity)) return;
-
-    if (state.active && state.playerId && entity.id === state.playerId) {
-        state.playerDied = true;
-    }
-
-    const entityId = entity.id;
-    if (!entityId) return;
-    if (!state.active || !isEntityValid(state.player)) return;
-    if (!state.livingInWave.has(entityId) && !state.trackedEntities.has(entityId)) return;
-
-    state.livingInWave.delete(entityId);
-    state.trackedEntities.delete(entityId);
-    state.waveSpawned = Math.max(0, state.waveSpawned - 1);
-
-    state.killCounter++;
-    state.lastKillTick = system.currentTick;
-    state.idleWarningShown = false;
-    if (state.killCounter >= 5) {
-        state.killCounter = 0;
-        const p = getAnnouncePlayer();
-        if (p) broadcastRemaining(p);
-    }
-
-    if (state.livingInWave.size <= 0) {
-        if (state.zombiesDespawned) {
-            const p = getAnnouncePlayer() || state.player;
-            if (p) announce(p, t("udaw.raid.fled"));
-            cleanupRaid();
-        } else {
-            completeWave(getAnnouncePlayer() || state.player);
+try {
+    world.afterEvents.itemUse.subscribe((event) => {
+        const player = event.source;
+        const item = event.itemStack;
+    
+        if (!player || !item || item.typeId !== RAID_ITEM_ID) return;
+    
+        if (state.active) {
+            announce(player, t("udaw.raid.active"));
+            return;
         }
-    }
-});
+    
+        event.cancel = true;
+    
+        try { player.runCommand(`clear @s ${RAID_ITEM_ID} 0 1`); } catch {}
+    
+        system.runTimeout(() => {
+            if (!isEntityValid(player)) return;
+            advanceRaid(player);
+        }, 1);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.itemUse: ${error}`);
+}
 
-world.afterEvents.scriptEventReceive.subscribe((event) => {
-    const player = event.sourceEntity;
-    if (!player || player.typeId !== "minecraft:player") return;
-    if (event.id === "udaw:cancel_raid") {
-        cancelRaid(player);
-        return;
-    }
-    if (event.id === "udaw:cavalry") {
-        let count = 1;
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+        const entity = event.deadEntity;
+        if (!isEntityValid(entity)) return;
+    
+        if (state.active && state.playerId && entity.id === state.playerId) {
+            state.playerDied = true;
+        }
+    
+        const entityId = entity.id;
+        if (!entityId) return;
+        if (!state.active || !isEntityValid(state.player)) return;
+        if (!state.livingInWave.has(entityId) && !state.trackedEntities.has(entityId)) return;
+    
+        state.livingInWave.delete(entityId);
+        state.trackedEntities.delete(entityId);
+        state.waveSpawned = Math.max(0, state.waveSpawned - 1);
+    
+        state.killCounter++;
+        state.lastKillTick = system.currentTick;
+        state.idleWarningShown = false;
+        if (state.killCounter >= 5) {
+            state.killCounter = 0;
+            const p = getAnnouncePlayer();
+            if (p) broadcastRemaining(p);
+        }
+    
+        if (state.livingInWave.size <= 0) {
+            if (state.zombiesDespawned) {
+                const p = getAnnouncePlayer() || state.player;
+                if (p) announce(p, t("udaw.raid.fled"));
+                cleanupRaid();
+            } else {
+                completeWave(getAnnouncePlayer() || state.player);
+            }
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
+
+// scriptEventReceive vive en system.afterEvents, NO en world.afterEvents.
+// Si se suscribe sobre world.afterEvents el plugin principal lanza al
+// arrancar y aborta el grafo de modulos, dejando sin registrar TODOS los
+// demas sistemas del pack (raids, caracol, espantapajaros, barcos...).
+try {
+    system.afterEvents.scriptEventReceive.subscribe((event) => {
         try {
-            const parsed = parseInt((event.message || "").trim(), 10);
-            if (!isNaN(parsed) && parsed > 0) count = parsed;
+            const player = event.sourceEntity;
+            if (!player || player.typeId !== "minecraft:player") return;
+            if (event.id === "udaw:cancel_raid") {
+                cancelRaid(player);
+                return;
+            }
+            if (event.id === "udaw:cavalry") {
+                let count = 1;
+                try {
+                    const parsed = parseInt((event.message || "").trim(), 10);
+                    if (!isNaN(parsed) && parsed > 0) count = parsed;
+                } catch {}
+                spawnCavalryTest(player, count);
+            }
         } catch {}
-        spawnCavalryTest(player, count);
-    }
-});
+    });
+} catch (error) {
+    console.warn(`[raid] Could not subscribe to scriptEventReceive: ${error}`);
+}
 
 try {
     world.beforeEvents.chatSend.subscribe((event) => {

@@ -26,86 +26,94 @@ function replacePillager(entity, newTypeId) {
     });
 }
 
-world.afterEvents.entitySpawn.subscribe((event) => {
-    const entity = event.entity;
-
-    /* --- Reemplazar pillager vanilla --- */
-    if (entity.typeId === VANILLA_PILLAGER) {
-        const roll = Math.random();
-        if (roll < CANNON_SPAWN_CHANCE) {
-            replacePillager(entity, CANNON_ID);
+try {
+    world.afterEvents.entitySpawn.subscribe((event) => {
+        const entity = event.entity;
+    
+        /* --- Reemplazar pillager vanilla --- */
+        if (entity.typeId === VANILLA_PILLAGER) {
+            const roll = Math.random();
+            if (roll < CANNON_SPAWN_CHANCE) {
+                replacePillager(entity, CANNON_ID);
+                return;
+            }
+            if (roll > CANNON_SPAWN_CHANCE + SPAWN_CHANCE) return;
+            replacePillager(entity, CUSTOM_PILLAGER);
             return;
         }
-        if (roll > CANNON_SPAWN_CHANCE + SPAWN_CHANCE) return;
-        replacePillager(entity, CUSTOM_PILLAGER);
-        return;
-    }
-
-    /* --- Bala disparada por pillager custom --- */
-    if (entity.typeId === BULLET_ID || entity.typeId === PILLAGER_BULLET_ID) {
-        system.run(() => {
-            try {
-                const projectile = entity.getComponent("minecraft:projectile");
-                if (!projectile) return;
-                const owner = projectile.owner;
-                if (!owner || owner.typeId !== CUSTOM_PILLAGER) return;
-
-                const pos = owner.location;
-                const dim = owner.dimension;
-                const rot = owner.getRotation();
-                const rad = (rot.y * Math.PI) / 180;
-
-                const muzzlePos = {
-                    x: pos.x + (-Math.sin(rad) * 0.8),
-                    y: pos.y + 1.4,
-                    z: pos.z + (Math.cos(rad) * 0.8)
-                };
-
-                // Sonido
-                owner.runCommand(`playsound flintlockshoot @a[r=60] ${muzzlePos.x} ${muzzlePos.y} ${muzzlePos.z} 1.0 1.0`);
-
-                // Particulas — mismas que la pistola del jugador
-                dim.spawnParticle("minecraft:large_explosion", muzzlePos);
-                dim.spawnParticle("udaw:gun_smoke", muzzlePos);
-                dim.spawnParticle("udaw:gun_smoke", muzzlePos);
-                dim.spawnParticle("minecraft:basic_flame_particle", muzzlePos);
-                dim.spawnParticle("minecraft:basic_flame_particle", muzzlePos);
-            } catch (_) {}
-        });
-    }
-});
+    
+        /* --- Bala disparada por pillager custom --- */
+        if (entity.typeId === BULLET_ID || entity.typeId === PILLAGER_BULLET_ID) {
+            system.run(() => {
+                try {
+                    const projectile = entity.getComponent("minecraft:projectile");
+                    if (!projectile) return;
+                    const owner = projectile.owner;
+                    if (!owner || owner.typeId !== CUSTOM_PILLAGER) return;
+    
+                    const pos = owner.location;
+                    const dim = owner.dimension;
+                    const rot = owner.getRotation();
+                    const rad = (rot.y * Math.PI) / 180;
+    
+                    const muzzlePos = {
+                        x: pos.x + (-Math.sin(rad) * 0.8),
+                        y: pos.y + 1.4,
+                        z: pos.z + (Math.cos(rad) * 0.8)
+                    };
+    
+                    // Sonido
+                    owner.runCommand(`playsound flintlockshoot @a[r=60] ${muzzlePos.x} ${muzzlePos.y} ${muzzlePos.z} 1.0 1.0`);
+    
+                    // Particulas — mismas que la pistola del jugador
+                    dim.spawnParticle("minecraft:large_explosion", muzzlePos);
+                    dim.spawnParticle("udaw:gun_smoke", muzzlePos);
+                    dim.spawnParticle("udaw:gun_smoke", muzzlePos);
+                    dim.spawnParticle("minecraft:basic_flame_particle", muzzlePos);
+                    dim.spawnParticle("minecraft:basic_flame_particle", muzzlePos);
+                } catch (_) {}
+            });
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 /* ================= CONVERSIÓN POR ZOMBIE ================= */
 
-world.afterEvents.entityDie.subscribe((event) => {
-    const deadEntity = event.deadEntity;
-    const damageSource = event.damageSource;
-
-    if (!damageSource.damagingEntity) return;
-
-    const attackerTypeId = damageSource.damagingEntity.typeId;
-    if (!attackerTypeId.includes("zombie")) return;
-
-    const loc = deadEntity.location;
-    const dim = deadEntity.dimension;
-
-    system.run(() => {
-        try {
-            /* Convertir pillager vanilla a pillagerzombie */
-            if (deadEntity.typeId === VANILLA_PILLAGER) {
-                const pillagerzombie = dim.spawnEntity(PILLAGERZOMBIE_ID, loc);
-                pillagerzombie.setRotation(deadEntity.getRotation());
-            }
-            /* Convertir pillager custom a pillagerzombie */
-            else if (deadEntity.typeId === CUSTOM_PILLAGER) {
-                const pillagerzombie = dim.spawnEntity(PILLAGERZOMBIE_ID, loc);
-                pillagerzombie.setRotation(deadEntity.getRotation());
-            }
-            /* Convertir vindicator vanilla a vindicatorzombie */
-            else if (deadEntity.typeId === VANILLA_VINDICATOR) {
-                const vindicatorzombie = dim.spawnEntity("udaw:vindicatorzombie", loc);
-                vindicatorzombie.setRotation(deadEntity.getRotation());
-            }
-        } catch (_) {}
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+        const deadEntity = event.deadEntity;
+        const damageSource = event.damageSource;
+    
+        if (!damageSource.damagingEntity) return;
+    
+        const attackerTypeId = damageSource.damagingEntity.typeId;
+        if (!attackerTypeId.includes("zombie")) return;
+    
+        const loc = deadEntity.location;
+        const dim = deadEntity.dimension;
+    
+        system.run(() => {
+            try {
+                /* Convertir pillager vanilla a pillagerzombie */
+                if (deadEntity.typeId === VANILLA_PILLAGER) {
+                    const pillagerzombie = dim.spawnEntity(PILLAGERZOMBIE_ID, loc);
+                    pillagerzombie.setRotation(deadEntity.getRotation());
+                }
+                /* Convertir pillager custom a pillagerzombie */
+                else if (deadEntity.typeId === CUSTOM_PILLAGER) {
+                    const pillagerzombie = dim.spawnEntity(PILLAGERZOMBIE_ID, loc);
+                    pillagerzombie.setRotation(deadEntity.getRotation());
+                }
+                /* Convertir vindicator vanilla a vindicatorzombie */
+                else if (deadEntity.typeId === VANILLA_VINDICATOR) {
+                    const vindicatorzombie = dim.spawnEntity("udaw:vindicatorzombie", loc);
+                    vindicatorzombie.setRotation(deadEntity.getRotation());
+                }
+            } catch (_) {}
+        });
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}

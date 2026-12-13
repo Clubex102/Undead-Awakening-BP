@@ -30,18 +30,26 @@ function setInf(p,v){
     return c;
 }
 
-world.afterEvents.playerSpawn.subscribe(ev=>{
-    system.run(()=>{
-        const player=ev.player;
-        setInf(player,getInf(player));
+try {
+    world.afterEvents.playerSpawn.subscribe(ev=>{
+        system.run(()=>{
+            const player=ev.player;
+            setInf(player,getInf(player));
+        });
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.playerSpawn: ${error}`);
+}
 
-world.afterEvents.entityDie.subscribe(ev=>{
-    const player=ev.deadEntity;
-    if(!player || player.typeId!=="minecraft:player") return;
-    setInf(player,0);
-});
+try {
+    world.afterEvents.entityDie.subscribe(ev=>{
+        const player=ev.deadEntity;
+        if(!player || player.typeId!=="minecraft:player") return;
+        setInf(player,0);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
 function updateDebuffs(player, lvl){
     try{

@@ -820,12 +820,20 @@ function register(e) {
   if (e.typeId !== BOSS || bosses.has(e.id)) return;
   bosses.set(e.id, { boss: e, busyUntil: system.currentTick + 40, cd: {}, phase: 1, headless: false, music: new Set() });
 }
-world.afterEvents.entitySpawn.subscribe((ev) => register(ev.entity));
-world.afterEvents.entityRemove.subscribe((ev) => {
-  const s = bosses.get(ev.removedEntityId);
-  if (s) stopBossMusic(s);
-  bosses.delete(ev.removedEntityId);
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((ev) => register(ev.entity));
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
+try {
+    world.afterEvents.entityRemove.subscribe((ev) => {
+      const s = bosses.get(ev.removedEntityId);
+      if (s) stopBossMusic(s);
+      bosses.delete(ev.removedEntityId);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityRemove: ${error}`);
+}
 
 system.runInterval(() => {
   for (const s of bosses.values()) {
@@ -849,21 +857,29 @@ system.runInterval(() => {
 }, THINK_EVERY);
 
 // Romper la calabaza termina el aturdimiento
-world.afterEvents.playerBreakBlock.subscribe((ev) => {
-  const k = key(ev.block.location);
-  for (const s of bosses.values()) if (s.headless && s.headLoc === k) endHead(s, true);
-});
+try {
+    world.afterEvents.playerBreakBlock.subscribe((ev) => {
+      const k = key(ev.block.location);
+      for (const s of bosses.values()) if (s.headless && s.headLoc === k) endHead(s, true);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.playerBreakBlock: ${error}`);
+}
 
 // Muerte del jefe: estallido de partículas
-world.afterEvents.entityDie.subscribe((ev) => {
-  const e = ev.deadEntity;
-  const s = bosses.get(e.id);
-  if (s) stopBossMusic(s);
-  bosses.delete(e.id);
-  try {
-    const l = e.location;
-    ring(e.dimension, l, 2, 24, "minecraft:totem_particle", 1);
-    fxAt(e.dimension, "minecraft:huge_explosion_emitter", { x: l.x, y: l.y + 1, z: l.z });
-    world.sendMessage(t("udaw.rider.defeated"));
-  } catch { /* entidad ya no válida */ }
-}, { entityTypes: [BOSS] });
+try {
+    world.afterEvents.entityDie.subscribe((ev) => {
+      const e = ev.deadEntity;
+      const s = bosses.get(e.id);
+      if (s) stopBossMusic(s);
+      bosses.delete(e.id);
+      try {
+        const l = e.location;
+        ring(e.dimension, l, 2, 24, "minecraft:totem_particle", 1);
+        fxAt(e.dimension, "minecraft:huge_explosion_emitter", { x: l.x, y: l.y + 1, z: l.z });
+        world.sendMessage(t("udaw.rider.defeated"));
+      } catch { /* entidad ya no válida */ }
+    }, { entityTypes: [BOSS] });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}

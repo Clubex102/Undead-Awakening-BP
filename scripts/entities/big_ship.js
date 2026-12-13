@@ -702,66 +702,82 @@ system.runInterval(() => {
     }
 }, 1);
 
-world.afterEvents.entitySpawn.subscribe((event) => {
-    const e = event.entity;
-    if (!e || !SHIP_IDS.has(e.typeId)) return;
-    updatePads(register(e));
-    if (e.typeId === HOSTILE_SHIP_ID) ensureCrew(e);
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((event) => {
+        const e = event.entity;
+        if (!e || !SHIP_IDS.has(e.typeId)) return;
+        updatePads(register(e));
+        if (e.typeId === HOSTILE_SHIP_ID) ensureCrew(e);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
-world.afterEvents.entityRemove.subscribe((event) => {
-    if (!SHIP_IDS.has(event.typeId)) return;
-    const s = ships.get(event.removedEntityId);
-    if (!s) return;
-    removePads(s);
-    try {
-        const tag = CREW_TAG_PREFIX + event.removedEntityId;
-        const crew = s.dim.getEntities({ type: CREW_ID, tags: [tag] });
-        for (const c of crew) {
-            try { c.remove(); } catch (_) {}
-        }
-    } catch (_) {}
-});
-
-world.afterEvents.entityHurt.subscribe((event) => {
-    const ship = event.hurtEntity;
-    if (!ship || ship.typeId !== HOSTILE_SHIP_ID) return;
-
-    let health;
-    try { health = ship.getComponent("minecraft:health")?.currentValue; } catch (_) {}
-    if (typeof health === "number" && health > 0 && health <= HOSTILE_CRIPPLE) {
-        cripple(ship);
-        return;
-    }
-
-    const attacker = event.damageSource?.damagingEntity;
-    if (attacker instanceof Player && typeof health === "number") {
+try {
+    world.afterEvents.entityRemove.subscribe((event) => {
+        if (!SHIP_IDS.has(event.typeId)) return;
+        const s = ships.get(event.removedEntityId);
+        if (!s) return;
+        removePads(s);
         try {
-            attacker.onScreenDisplay.setActionBar(raw(
-                { text: "§c" },
-                { translate: "udaw.ship.hostile_hp" },
-                { text: " " },
-                { text: `${Math.ceil((health / 400) * 100)}%` },
-            ));
+            const tag = CREW_TAG_PREFIX + event.removedEntityId;
+            const crew = s.dim.getEntities({ type: CREW_ID, tags: [tag] });
+            for (const c of crew) {
+                try { c.remove(); } catch (_) {}
+            }
         } catch (_) {}
-    }
-});
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityRemove: ${error}`);
+}
 
-world.afterEvents.itemUse.subscribe((event) => {
-    const player = event.source;
-    const item = event.itemStack;
-    if (!(player instanceof Player)) return;
-    if (!item || item.typeId !== FLINT_ITEM) return;
+try {
+    world.afterEvents.entityHurt.subscribe((event) => {
+        const ship = event.hurtEntity;
+        if (!ship || ship.typeId !== HOSTILE_SHIP_ID) return;
+    
+        let health;
+        try { health = ship.getComponent("minecraft:health")?.currentValue; } catch (_) {}
+        if (typeof health === "number" && health > 0 && health <= HOSTILE_CRIPPLE) {
+            cripple(ship);
+            return;
+        }
+    
+        const attacker = event.damageSource?.damagingEntity;
+        if (attacker instanceof Player && typeof health === "number") {
+            try {
+                attacker.onScreenDisplay.setActionBar(raw(
+                    { text: "§c" },
+                    { translate: "udaw.ship.hostile_hp" },
+                    { text: " " },
+                    { text: `${Math.ceil((health / 400) * 100)}%` },
+                ));
+            } catch (_) {}
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
-    let ship;
-    try {
-        ship = player.getComponent("minecraft:riding")?.entityRidingOn;
-    } catch (_) {
-        return;
-    }
-
-    if (!ship || ship.typeId !== SHIP_ID) return;
-    if (pilotOf(ship)?.id !== player.id) return;
-
-    fire(register(ship), player);
-});
+try {
+    world.afterEvents.itemUse.subscribe((event) => {
+        const player = event.source;
+        const item = event.itemStack;
+        if (!(player instanceof Player)) return;
+        if (!item || item.typeId !== FLINT_ITEM) return;
+    
+        let ship;
+        try {
+            ship = player.getComponent("minecraft:riding")?.entityRidingOn;
+        } catch (_) {
+            return;
+        }
+    
+        if (!ship || ship.typeId !== SHIP_ID) return;
+        if (pilotOf(ship)?.id !== player.id) return;
+    
+        fire(register(ship), player);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.itemUse: ${error}`);
+}

@@ -83,64 +83,76 @@ function alive(e) {
 
 // ─── Limpieza al morir ────────────────────────────────────────────────────────
 
-world.afterEvents.entityDie.subscribe((ev) => {
-    if (ev.deadEntity.typeId !== ZOMBIE_ID) return;
-    const id = ev.deadEntity.id;
-    _cleanBlock(id);
-    attackingZombies.delete(id);
-    if (dashAttackZombies.has(id)) {
-        _cleanDashAttack(id);
-    }
-});
+try {
+    world.afterEvents.entityDie.subscribe((ev) => {
+        if (ev.deadEntity.typeId !== ZOMBIE_ID) return;
+        const id = ev.deadEntity.id;
+        _cleanBlock(id);
+        attackingZombies.delete(id);
+        if (dashAttackZombies.has(id)) {
+            _cleanDashAttack(id);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
 // ─── Negación de daño ────────────────────────────────────────────────────────
 // WHITELIST: solo cancelar causas de combate directo.
 // /kill, daño de void, caída, fuego, magia, starve → pasan siempre.
 
-world.beforeEvents.entityHurt.subscribe((ev) => {
-    if (ev.hurtEntity.typeId !== ZOMBIE_ID) return;
-    if (!BLOCKABLE.has(ev.damageSource.cause)) return;
-
-    const id = ev.hurtEntity.id;
-
-    if (
-        blockingZombies.has(id) ||
-        attackingZombies.has(id)
-    ) {
-        ev.cancel = true;
-    }
-});
+try {
+    world.beforeEvents.entityHurt.subscribe((ev) => {
+        if (ev.hurtEntity.typeId !== ZOMBIE_ID) return;
+        if (!BLOCKABLE.has(ev.damageSource.cause)) return;
+    
+        const id = ev.hurtEntity.id;
+    
+        if (
+            blockingZombies.has(id) ||
+            attackingZombies.has(id)
+        ) {
+            ev.cancel = true;
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 // ─── Listener principal ───────────────────────────────────────────────────────
 
-world.afterEvents.entityHurt.subscribe((ev) => {
-    const entity = ev.hurtEntity;
-    if (entity.typeId !== ZOMBIE_ID) return;
-
-    const id = entity.id;
-    if (blockingZombies.has(id) || attackingZombies.has(id)) return;
-
-    const projectile = ev.damageSource?.damagingEntity;
-    if (
-        ev.damageSource?.cause === "projectile" &&
-        projectile?.typeId &&
-        STUN_PROJECTILES.has(projectile.typeId)
-    ) {
-        _applyStun(entity, id);
-        return;
-    }
-
-    const roll     = Math.random();
-    const attacker = ev.damageSource?.damagingEntity ?? null;
-
-    if (roll < BLOCK_CHANCE) {
-        _activateBlock(entity, id);
-    } else if (roll < DASH_THRESHOLD) {
-        _activateDash(entity, id, attacker);
-    } else if (roll < ATK2_THRESHOLD) {
-        _activateAttack2(entity, id, attacker);
-    }
-});
+try {
+    world.afterEvents.entityHurt.subscribe((ev) => {
+        const entity = ev.hurtEntity;
+        if (entity.typeId !== ZOMBIE_ID) return;
+    
+        const id = entity.id;
+        if (blockingZombies.has(id) || attackingZombies.has(id)) return;
+    
+        const projectile = ev.damageSource?.damagingEntity;
+        if (
+            ev.damageSource?.cause === "projectile" &&
+            projectile?.typeId &&
+            STUN_PROJECTILES.has(projectile.typeId)
+        ) {
+            _applyStun(entity, id);
+            return;
+        }
+    
+        const roll     = Math.random();
+        const attacker = ev.damageSource?.damagingEntity ?? null;
+    
+        if (roll < BLOCK_CHANCE) {
+            _activateBlock(entity, id);
+        } else if (roll < DASH_THRESHOLD) {
+            _activateDash(entity, id, attacker);
+        } else if (roll < ATK2_THRESHOLD) {
+            _activateAttack2(entity, id, attacker);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 // ─── Modo bloqueo ─────────────────────────────────────────────────────────────
 
@@ -335,21 +347,25 @@ function _applyStun(entity, id) {
     }, STUN_DURATION);
 }
 
-world.afterEvents.entityHitEntity.subscribe((ev) => {
-    const attacker = ev.damagingEntity;
-    const victim = ev.hitEntity;
-
-    if (!attacker || attacker.typeId !== ZOMBIE_ID) return;
-    if (!victim || !alive(victim)) return;
-    if (victim === attacker) return;
-    if (!victim.hasComponent || !victim.hasComponent("minecraft:health")) return;
-
-    const id = attacker.id;
-    const data = dashAttackZombies.get(id);
-    if (!data) return;
-
-    _cancelDashAttackState(id, victim);
-});
+try {
+    world.afterEvents.entityHitEntity.subscribe((ev) => {
+        const attacker = ev.damagingEntity;
+        const victim = ev.hitEntity;
+    
+        if (!attacker || attacker.typeId !== ZOMBIE_ID) return;
+        if (!victim || !alive(victim)) return;
+        if (victim === attacker) return;
+        if (!victim.hasComponent || !victim.hasComponent("minecraft:health")) return;
+    
+        const id = attacker.id;
+        const data = dashAttackZombies.get(id);
+        if (!data) return;
+    
+        _cancelDashAttackState(id, victim);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHitEntity: ${error}`);
+}
 
 function _applyDashFloorEffect(entity) {
     if (!alive(entity)) return;

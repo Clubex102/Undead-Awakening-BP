@@ -433,72 +433,84 @@ function enterBerserk(entity) {
 
 /* ================= BERSERK TRIGGER ================= */
 
-world.afterEvents.entityHurt.subscribe((event) => {
-
-    const entity = event.hurtEntity;
-
-    if (entity.typeId !== VIND_ID)
-        return;
-
-    if (berserkActive.has(entity.id))
-        return;
-
-    const health  = entity.getComponent("minecraft:health");
-
-    const current = health?.currentValue ?? 0;
-    const max     = health?.effectiveMax ?? 1;
-
-    if (current <= max / 2) {
-
-        berserkActive.add(entity.id);
-
-        enterBerserk(entity);
-    }
-});
+try {
+    world.afterEvents.entityHurt.subscribe((event) => {
+    
+        const entity = event.hurtEntity;
+    
+        if (entity.typeId !== VIND_ID)
+            return;
+    
+        if (berserkActive.has(entity.id))
+            return;
+    
+        const health  = entity.getComponent("minecraft:health");
+    
+        const current = health?.currentValue ?? 0;
+        const max     = health?.effectiveMax ?? 1;
+    
+        if (current <= max / 2) {
+    
+            berserkActive.add(entity.id);
+    
+            enterBerserk(entity);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 /* ================= DAÑO SIN KNOCKBACK ================= */
 
-world.afterEvents.entityHurt.subscribe((event) => {
-
-    const victim = event.hurtEntity;
-
-    if (!knockedDown.has(victim.id))
-        return;
-
-    if (event.damageSource.cause === "fall")
-        return;
-
-    try {
-
-        victim.clearVelocity();
-
-        victim.applyKnockback(
-            { x: 0, z: 0 },
-            0
-        );
-
-    } catch (_) {}
-
-});
+try {
+    world.afterEvents.entityHurt.subscribe((event) => {
+    
+        const victim = event.hurtEntity;
+    
+        if (!knockedDown.has(victim.id))
+            return;
+    
+        if (event.damageSource.cause === "fall")
+            return;
+    
+        try {
+    
+            victim.clearVelocity();
+    
+            victim.applyKnockback(
+                { x: 0, z: 0 },
+                0
+            );
+    
+        } catch (_) {}
+    
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 /* ================= GOLPE TACKLE ================= */
 
-world.afterEvents.entityHitEntity.subscribe((event) => {
-
-    const attacker = event.damagingEntity;
-    const victim   = event.hitEntity;
-
-    if (!attacker)
-        return;
-
-    if (attacker.typeId !== ENTITY_ID)
-        return;
-
-    if (!tacklingNow.has(attacker.id))
-        return;
-
-    applyKnockdown(victim);
-});
+try {
+    world.afterEvents.entityHitEntity.subscribe((event) => {
+    
+        const attacker = event.damagingEntity;
+        const victim   = event.hitEntity;
+    
+        if (!attacker)
+            return;
+    
+        if (attacker.typeId !== ENTITY_ID)
+            return;
+    
+        if (!tacklingNow.has(attacker.id))
+            return;
+    
+        applyKnockdown(victim);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHitEntity: ${error}`);
+}
 /* ================= EVOCATOR ATAQUE 1 ================= */
 
 function executeEvocatorAttack1(entity) {
@@ -742,56 +754,64 @@ function executeEvocatorAttack2(entity) {
 
 /* ================= SPAWN EVOCATOR ================= */
 
-world.afterEvents.entitySpawn.subscribe((event) => {
-
-    const entity = event.entity;
-
-    if (entity.typeId !== EVOCATOR_ID)
-        return;
-
-    evocatorTracked.add(entity);
-
-    evocatorNextAttack.set(entity.id, 1);
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((event) => {
+    
+        const entity = event.entity;
+    
+        if (entity.typeId !== EVOCATOR_ID)
+            return;
+    
+        evocatorTracked.add(entity);
+    
+        evocatorNextAttack.set(entity.id, 1);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 /* ================= LIMPIAR ================= */
 
-world.afterEvents.entityDie.subscribe((event) => {
-
-    const entity = event.deadEntity;
-
-    const id = entity.id;
-
-    if (entity.typeId === ENTITY_ID) {
-
-        cooldownMap.delete(id);
-        knockdownMap.delete(id);
-
-        tacklingNow.delete(id);
-        knockedDown.delete(id);
-    }
-
-    if (entity.typeId === VIND_ID) {
-
-        berserkActive.delete(id);
-
-        if (particleLoops.has(id)) {
-
-            system.clearRun(particleLoops.get(id));
-
-            particleLoops.delete(id);
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+    
+        const entity = event.deadEntity;
+    
+        const id = entity.id;
+    
+        if (entity.typeId === ENTITY_ID) {
+    
+            cooldownMap.delete(id);
+            knockdownMap.delete(id);
+    
+            tacklingNow.delete(id);
+            knockedDown.delete(id);
         }
-    }
-
-    if (entity.typeId === EVOCATOR_ID) {
-
-        evocatorTracked.delete(entity);
-
-        evocatorCooldowns.delete(id);
-
-        evocatorNextAttack.delete(id);
-    }
-});
+    
+        if (entity.typeId === VIND_ID) {
+    
+            berserkActive.delete(id);
+    
+            if (particleLoops.has(id)) {
+    
+                system.clearRun(particleLoops.get(id));
+    
+                particleLoops.delete(id);
+            }
+        }
+    
+        if (entity.typeId === EVOCATOR_ID) {
+    
+            evocatorTracked.delete(entity);
+    
+            evocatorCooldowns.delete(id);
+    
+            evocatorNextAttack.delete(id);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
 /* ================= MAIN LOOP PILLAGER ================= */
 

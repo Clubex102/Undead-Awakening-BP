@@ -51,15 +51,27 @@ function useSnail(player, at) {
     }
 }
 
-system.beforeEvents.startup.subscribe((event) => {
-    // El dialogo vive en el BLOQUE: el item colocador solo coloca, no habla.
-    event.blockComponentRegistry.registerCustomComponent(SNAIL_BLOCK, {
-        onPlayerInteract(event) {
-            if (!event.player) return;
-            const loc = event.block.location;
-            useSnail(event.player, { x: loc.x + 0.5, y: loc.y + 0.5, z: loc.z + 0.5 });
-        },
+try {
+    system.beforeEvents.startup.subscribe((event) => {
+        // El dialogo vive en el BLOQUE: el item colocador solo coloca, no habla.
+        try {
+            event.blockComponentRegistry.registerCustomComponent(SNAIL_BLOCK, {
+                onPlayerInteract(event) {
+                    if (!event.player) return;
+                    const loc = event.block.location;
+                    useSnail(event.player, { x: loc.x + 0.5, y: loc.y + 0.5, z: loc.z + 0.5 });
+                },
+            });
+        } catch (error) {
+            console.warn(`[snail] Could not register block component: ${error}`);
+        }
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to system.startup: ${error}`);
+}
 
-world.afterEvents.playerLeave.subscribe(({ playerId }) => snailCooldowns.delete(playerId));
+try {
+    world.afterEvents.playerLeave.subscribe(({ playerId }) => snailCooldowns.delete(playerId));
+} catch (error) {
+    console.warn(`[snail] Could not subscribe to playerLeave: ${error}`);
+}

@@ -16,8 +16,9 @@
                 "family": ["inanimate", "udaw_link"]
             },
             "minecraft:pushable_by_entity": {
-                "min_distance": 0,
-                "max_distance": 0.5
+                "is_pushable": true,
+                "pushable_by_player": true,
+                "pushable_by_entity": true
             }
         }
     }

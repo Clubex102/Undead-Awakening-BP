@@ -73,16 +73,20 @@ function callReinforcements(player) {
     }, DEPARTURE_DELAY);
 }
 
-system.beforeEvents.startup.subscribe((event) => {
-    event.itemComponentRegistry.registerCustomComponent(ITEM_ID, {
-        onUse(useEvent) {
-            const player = useEvent.source;
-            if (player.typeId !== "minecraft:player" || useEvent.itemStack?.typeId !== ITEM_ID) return;
-
-            player.dimension.playSound("item.goat_horn.sound.0", player.location);
-            player.sendMessage({ translate: "udaw.battle_horn.arriving" });
-
-            system.runTimeout(() => callReinforcements(player), ARRIVAL_DELAY);
-        },
+try {
+    system.beforeEvents.startup.subscribe((event) => {
+        event.itemComponentRegistry.registerCustomComponent(ITEM_ID, {
+            onUse(useEvent) {
+                const player = useEvent.source;
+                if (player.typeId !== "minecraft:player" || useEvent.itemStack?.typeId !== ITEM_ID) return;
+    
+                player.dimension.playSound("item.goat_horn.sound.0", player.location);
+                player.sendMessage({ translate: "udaw.battle_horn.arriving" });
+    
+                system.runTimeout(() => callReinforcements(player), ARRIVAL_DELAY);
+            },
+        });
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to system.startup: ${error}`);
+}

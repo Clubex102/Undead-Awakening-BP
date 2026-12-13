@@ -25,40 +25,44 @@ function flog(msg) {
     if (FISH_DEBUG) { try { console.warn("[pescador] " + msg); } catch (_) {} }
 }
 
-world.afterEvents.entitySpawn.subscribe((ev) => {
-    const e = ev.entity;
-    if (!e || e.typeId !== FHOOK_ID) return;
-    try {
-        try { liveHooks.add(e.id); } catch (_) {}
-        try { ropes.set(e.id, { fisherId: null, links: [] }); } catch (_) {}
-        if (hookOwner.size > 100) hookOwner.clear();
-        if (liveHooks.size > 60) liveHooks.clear();
-        // Dueño: pescador libre más cercano (el lance es vanilla)
-        let best = null;
-        let bestD = 36;
-        const cands = e.dimension.getEntities({ location: e.location, maxDistance: 6 });
-        for (const c of cands) {
-            if (c.typeId !== FISHER_ID) continue;
-            let ok = false;
-            try { ok = c.isValid; } catch (_) {}
-            if (!ok) continue;
-            const dx = c.location.x - e.location.x;
-            const dy = c.location.y - e.location.y;
-            const dz = c.location.z - e.location.z;
-            const d = dx * dx + dy * dy + dz * dz;
-            if (d < bestD) { bestD = d; best = c; }
-        }
-        if (best) {
-            hookOwner.set(e.id, best.id);
-            try {
-                const rope = ropes.get(e.id);
-                if (rope) rope.fisherId = best.id;
-            } catch (_) {}
-            try { best.playAnimation("animation.fisher.fish"); } catch (_) {}
-            flog("lance!");
-        }
-    } catch (_) {}
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((ev) => {
+        const e = ev.entity;
+        if (!e || e.typeId !== FHOOK_ID) return;
+        try {
+            try { liveHooks.add(e.id); } catch (_) {}
+            try { ropes.set(e.id, { fisherId: null, links: [] }); } catch (_) {}
+            if (hookOwner.size > 100) hookOwner.clear();
+            if (liveHooks.size > 60) liveHooks.clear();
+            // Dueño: pescador libre más cercano (el lance es vanilla)
+            let best = null;
+            let bestD = 36;
+            const cands = e.dimension.getEntities({ location: e.location, maxDistance: 6 });
+            for (const c of cands) {
+                if (c.typeId !== FISHER_ID) continue;
+                let ok = false;
+                try { ok = c.isValid; } catch (_) {}
+                if (!ok) continue;
+                const dx = c.location.x - e.location.x;
+                const dy = c.location.y - e.location.y;
+                const dz = c.location.z - e.location.z;
+                const d = dx * dx + dy * dy + dz * dz;
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            if (best) {
+                hookOwner.set(e.id, best.id);
+                try {
+                    const rope = ropes.get(e.id);
+                    if (rope) rope.fisherId = best.id;
+                } catch (_) {}
+                try { best.playAnimation("animation.fisher.fish"); } catch (_) {}
+                flog("lance!");
+            }
+        } catch (_) {}
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 function resolveFisher(hookEnt, dim) {
     let id = null;
@@ -101,74 +105,82 @@ function dropHook(hookId) {
     releaseRope(hookId);
 }
 
-world.afterEvents.projectileHitEntity.subscribe((ev) => {
-    const p = ev.projectile;
-    if (!p || p.typeId !== FHOOK_ID) return;
-
-    const dim = ev.dimension;
-    const f = resolveFisher(p, dim);
-    let target = null;
-    try { target = ev.getEntityHit().entity; } catch (_) {}
-    // Eslabones de la propia cuerda: el anzuelo los atraviesa sin romperse.
-    try { if (target && target.typeId === LINK_ID) return; } catch (_) {}
-    try { p.remove(); } catch (_) {}
-    dropHook(p.id);
-    if (!f) return;
-
-    let fl = null;
-    try { fl = f.location; } catch (_) { return; }
-
-    // Ignorar al propio dueño (el tiro nace pegado a él)
-    if (target) {
-        try { if (target.id === f.id) return; } catch (_) {}
-    }
-    if (!target || !target.isValid) return;
-    try { flog("impacto en " + target.typeId); } catch (_) {}
-
-    // TIRÓN hacia el pescador (un jalón seco, sin atar).
-    // Vale para mobs Y jugadores en cualquier modo.
-    let pdx = 0, pdz = 0, plen = 1;
-    try {
-        const tl = target.location;
-        pdx = fl.x - tl.x;
-        pdz = fl.z - tl.z;
-        plen = Math.sqrt(pdx * pdx + pdz * pdz) || 1;
-    } catch (_) {}
-    if (target.typeId === "minecraft:player") {
-        // Al jugador el knockback a veces no le entra: impulso directo
-        // (conserva 30% de su velocidad y suma el jalón + elevación).
+try {
+    world.afterEvents.projectileHitEntity.subscribe((ev) => {
+        const p = ev.projectile;
+        if (!p || p.typeId !== FHOOK_ID) return;
+    
+        const dim = ev.dimension;
+        const f = resolveFisher(p, dim);
+        let target = null;
+        try { target = ev.getEntityHit().entity; } catch (_) {}
+        // Eslabones de la propia cuerda: el anzuelo los atraviesa sin romperse.
+        try { if (target && target.typeId === LINK_ID) return; } catch (_) {}
+        try { p.remove(); } catch (_) {}
+        dropHook(p.id);
+        if (!f) return;
+    
+        let fl = null;
+        try { fl = f.location; } catch (_) { return; }
+    
+        // Ignorar al propio dueño (el tiro nace pegado a él)
+        if (target) {
+            try { if (target.id === f.id) return; } catch (_) {}
+        }
+        if (!target || !target.isValid) return;
+        try { flog("impacto en " + target.typeId); } catch (_) {}
+    
+        // TIRÓN hacia el pescador (un jalón seco, sin atar).
+        // Vale para mobs Y jugadores en cualquier modo.
+        let pdx = 0, pdz = 0, plen = 1;
         try {
-            const v = target.getVelocity();
-            target.clearVelocity();
-            target.applyImpulse({
-                x: v.x * 0.3 + pdx / plen * 0.9,
-                y: Math.max(v.y, 0) * 0.3 + 0.55,
-                z: v.z * 0.3 + pdz / plen * 0.9
-            });
+            const tl = target.location;
+            pdx = fl.x - tl.x;
+            pdz = fl.z - tl.z;
+            plen = Math.sqrt(pdx * pdx + pdz * pdz) || 1;
         } catch (_) {}
-    } else {
-        try {
-            target.applyKnockback({ x: pdx / plen * 1.8, z: pdz / plen * 1.8 }, 0.6);
-        } catch (_) {}
-    }
-    // Slowness breve para que el tirón cuaje (no aturde, puede seguir pegando)
-    try { target.addEffect("slowness", 60, { amplifier: 1, showParticles: false }); } catch (_) {}
-    try { f.playAnimation("animation.fisher.fished"); } catch (_) {}
-    try { dim.playSound("random.bow_hit", fl); } catch (_) {}
-    try { dim.spawnParticle(FISH_TRAIL, target.location); } catch (_) {}
-    flog("tirón!");
-});
+        if (target.typeId === "minecraft:player") {
+            // Al jugador el knockback a veces no le entra: impulso directo
+            // (conserva 30% de su velocidad y suma el jalón + elevación).
+            try {
+                const v = target.getVelocity();
+                target.clearVelocity();
+                target.applyImpulse({
+                    x: v.x * 0.3 + pdx / plen * 0.9,
+                    y: Math.max(v.y, 0) * 0.3 + 0.55,
+                    z: v.z * 0.3 + pdz / plen * 0.9
+                });
+            } catch (_) {}
+        } else {
+            try {
+                target.applyKnockback({ x: pdx / plen * 1.8, z: pdz / plen * 1.8 }, 0.6);
+            } catch (_) {}
+        }
+        // Slowness breve para que el tirón cuaje (no aturde, puede seguir pegando)
+        try { target.addEffect("slowness", 60, { amplifier: 1, showParticles: false }); } catch (_) {}
+        try { f.playAnimation("animation.fisher.fished"); } catch (_) {}
+        try { dim.playSound("random.bow_hit", fl); } catch (_) {}
+        try { dim.spawnParticle(FISH_TRAIL, target.location); } catch (_) {}
+        flog("tirón!");
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.projectileHitEntity: ${error}`);
+}
 
-world.afterEvents.projectileHitBlock.subscribe((ev) => {
-    const p = ev.projectile;
-    if (!p || p.typeId !== FHOOK_ID) return;
-    try { p.remove(); } catch (_) {}
-    dropHook(p.id);
-    try {
-        ev.dimension.spawnParticle(FISH_TRAIL, ev.location);
-    } catch (_) {}
-    flog("lance fallado");
-});
+try {
+    world.afterEvents.projectileHitBlock.subscribe((ev) => {
+        const p = ev.projectile;
+        if (!p || p.typeId !== FHOOK_ID) return;
+        try { p.remove(); } catch (_) {}
+        dropHook(p.id);
+        try {
+            ev.dimension.spawnParticle(FISH_TRAIL, ev.location);
+        } catch (_) {}
+        flog("lance fallado");
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.projectileHitBlock: ${error}`);
+}
 
 // Vuelo del anzuelo cada 2 ticks (solo si hay algo vivo): estela + freno
 // de velocidad (anzuelo más lento) + cuerda de eslabones sin partículas.
@@ -256,9 +268,13 @@ system.runInterval(() => {
     } catch (_) {}
 }, 2);
 
-world.afterEvents.entityDie.subscribe((ev) => {
-    const e = ev.deadEntity;
-    if (!e) return;
-    if (e.typeId === FHOOK_ID) { dropHook(e.id); return; }
-    if (e.typeId !== FISHER_ID) return;
-});
+try {
+    world.afterEvents.entityDie.subscribe((ev) => {
+        const e = ev.deadEntity;
+        if (!e) return;
+        if (e.typeId === FHOOK_ID) { dropHook(e.id); return; }
+        if (e.typeId !== FISHER_ID) return;
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}

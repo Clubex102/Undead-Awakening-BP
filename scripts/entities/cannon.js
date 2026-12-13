@@ -496,108 +496,120 @@ function cleanupDismount(player) {
 
 /* ================= INTERACCION ================= */
 
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-
-    const { player, target, itemStack } = event;
-
-    if (target.typeId !== CANNON_ID) return;
-
-    // Sneak recoger (+ reembolso de la carga si llevaba)
-    if (player.isSneaking && (!itemStack || itemStack.typeId !== FLINT_STEEL)) {
-
-        event.cancel = true;
-
-        system.run(() => {
-
-            try {
-
-                const pos = target.location;
-                const dim = target.dimension;
-
-                const load = cannonLoads.get(target.id);
-                if (load) {
-                    refundLoad(player, load);
-                    cannonLoads.delete(target.id);
+try {
+    world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    
+        const { player, target, itemStack } = event;
+    
+        if (target.typeId !== CANNON_ID) return;
+    
+        // Sneak recoger (+ reembolso de la carga si llevaba)
+        if (player.isSneaking && (!itemStack || itemStack.typeId !== FLINT_STEEL)) {
+    
+            event.cancel = true;
+    
+            system.run(() => {
+    
+                try {
+    
+                    const pos = target.location;
+                    const dim = target.dimension;
+    
+                    const load = cannonLoads.get(target.id);
+                    if (load) {
+                        refundLoad(player, load);
+                        cannonLoads.delete(target.id);
+                    }
+                    cannonCooldowns.delete(target.id);
+    
+                    target.remove();
+    
+                    dim.spawnItem(
+                        new ItemStack(SPAWN_EGG, 1),
+                        pos
+                    );
+    
+                } catch {}
+    
+            });
+    
+            return;
+        }
+    
+        // Cargar con municion en mano (aceite / lingotes / pepitas)
+        if (!player.isSneaking && itemStack && LOADS[itemStack.typeId]) {
+    
+            event.cancel = true;
+    
+            system.run(() => {
+                tryLoadCannon(player, target, itemStack.typeId);
+            });
+    
+            return;
+        }
+    
+        // Flint and steel disparo
+        if (itemStack && itemStack.typeId === FLINT_STEEL) {
+    
+            event.cancel = true;
+    
+            system.run(() => {
+                fireCannon(player, target);
+            });
+    
+            return;
+        }
+    
+        // Montar
+        if (!itemStack && !mountedPlayers.has(player.id)) {
+    
+            system.runTimeout(() => {
+    
+                try {
+                    startCannonLoops(player, target);
+                } catch (e) {
+                    console.warn(`[Cannon] ${e}`);
                 }
-                cannonCooldowns.delete(target.id);
-
-                target.remove();
-
-                dim.spawnItem(
-                    new ItemStack(SPAWN_EGG, 1),
-                    pos
-                );
-
-            } catch {}
-
-        });
-
-        return;
-    }
-
-    // Cargar con municion en mano (aceite / lingotes / pepitas)
-    if (!player.isSneaking && itemStack && LOADS[itemStack.typeId]) {
-
-        event.cancel = true;
-
-        system.run(() => {
-            tryLoadCannon(player, target, itemStack.typeId);
-        });
-
-        return;
-    }
-
-    // Flint and steel disparo
-    if (itemStack && itemStack.typeId === FLINT_STEEL) {
-
-        event.cancel = true;
-
-        system.run(() => {
-            fireCannon(player, target);
-        });
-
-        return;
-    }
-
-    // Montar
-    if (!itemStack && !mountedPlayers.has(player.id)) {
-
-        system.runTimeout(() => {
-
-            try {
-                startCannonLoops(player, target);
-            } catch (e) {
-                console.warn(`[Cannon] ${e}`);
-            }
-
-        }, 20);
-    }
-});
+    
+            }, 20);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.playerInteractWithEntity: ${error}`);
+}
 
 /* ================= DISPARAR MONTADO ================= */
 
-world.afterEvents.itemUse.subscribe((event) => {
-
-    const player = event.source;
-    const item = event.itemStack;
-
-    if (!player || item.typeId !== FLINT_STEEL) return;
-
-    const mountedData = mountedPlayers.get(player.id);
-
-    if (!mountedData) return;
-
-    fireCannon(player, mountedData.cannon);
-});
+try {
+    world.afterEvents.itemUse.subscribe((event) => {
+    
+        const player = event.source;
+        const item = event.itemStack;
+    
+        if (!player || item.typeId !== FLINT_STEEL) return;
+    
+        const mountedData = mountedPlayers.get(player.id);
+    
+        if (!mountedData) return;
+    
+        fireCannon(player, mountedData.cannon);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.itemUse: ${error}`);
+}
 
 /* ================= LIMPIEZA ================= */
 
-world.afterEvents.entityDie.subscribe((event) => {
-
-    const entity = event.deadEntity;
-
-    if (entity.typeId !== CANNON_ID) return;
-
-    cannonCooldowns.delete(entity.id);
-    cannonLoads.delete(entity.id);
-});
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+    
+        const entity = event.deadEntity;
+    
+        if (entity.typeId !== CANNON_ID) return;
+    
+        cannonCooldowns.delete(entity.id);
+        cannonLoads.delete(entity.id);
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}

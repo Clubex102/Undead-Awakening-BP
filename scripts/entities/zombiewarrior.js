@@ -155,149 +155,157 @@ function playShieldSound(entity) {
 
 /* ================= DAÑO ================= */
 
-world.beforeEvents.entityHurt.subscribe((event) => {
-
-    const victim = event.hurtEntity;
-
-    if (victim.typeId !== ENTITY_ID) {
-        return;
-    }
-
-    const cause =
-        event.damageSource?.cause;
-
-    if (
-        cause === "override" ||
-        cause === "void" ||
-        cause === "suicide" ||
-        (
-            !event.damageSource?.damagingEntity &&
-            cause !== "entityAttack"
-        )
-    ) {
-        return;
-    }
-
-    const attacker =
-        event.damageSource?.damagingEntity;
-
-    // Mientras está stunned recibe daño normal
-    if (stunnedEntities.has(victim.id)) {
-        return;
-    }
-
-    const id   = victim.id;
-    const tick = system.currentTick;
-
-    // Cooldown/inmunidad
-    const readyAt =
-        stunnCooldowns.get(id) ?? 0;
-
-    const currentlyOnCD =
-        tick < readyAt;
-
-    /* ================= STUN DIRECTO ================= */
-
-    let canStun = false;
-
-    if (attacker) {
-
-        if (
-            MELEE_STUNNERS.has(
-                attacker.typeId
-            )
-        ) {
-
-            canStun = true;
-
-        } else if (
-            STUN_PROJECTILES.has(
-                attacker.typeId
-            )
-        ) {
-
-            canStun = true;
-
-        } else if (
-            attacker.typeId === "minecraft:player"
-        ) {
-
-            try {
-
-                const held =
-                    attacker
-                    .getComponent("equippable")
-                    ?.getEquipment("Mainhand");
-
-                if (
-                    held &&
-                    AXES.has(held.typeId)
-                ) {
-
-                    canStun = true;
-                }
-
-            } catch (_) {}
+try {
+    world.beforeEvents.entityHurt.subscribe((event) => {
+    
+        const victim = event.hurtEntity;
+    
+        if (victim.typeId !== ENTITY_ID) {
+            return;
         }
-    }
-
-    // Hacha o enemigo especial
-    if (canStun) {
-
-        // Durante inmunidad:
-        // bloquear totalmente
+    
+        const cause =
+            event.damageSource?.cause;
+    
+        if (
+            cause === "override" ||
+            cause === "void" ||
+            cause === "suicide" ||
+            (
+                !event.damageSource?.damagingEntity &&
+                cause !== "entityAttack"
+            )
+        ) {
+            return;
+        }
+    
+        const attacker =
+            event.damageSource?.damagingEntity;
+    
+        // Mientras está stunned recibe daño normal
+        if (stunnedEntities.has(victim.id)) {
+            return;
+        }
+    
+        const id   = victim.id;
+        const tick = system.currentTick;
+    
+        // Cooldown/inmunidad
+        const readyAt =
+            stunnCooldowns.get(id) ?? 0;
+    
+        const currentlyOnCD =
+            tick < readyAt;
+    
+        /* ================= STUN DIRECTO ================= */
+    
+        let canStun = false;
+    
+        if (attacker) {
+    
+            if (
+                MELEE_STUNNERS.has(
+                    attacker.typeId
+                )
+            ) {
+    
+                canStun = true;
+    
+            } else if (
+                STUN_PROJECTILES.has(
+                    attacker.typeId
+                )
+            ) {
+    
+                canStun = true;
+    
+            } else if (
+                attacker.typeId === "minecraft:player"
+            ) {
+    
+                try {
+    
+                    const held =
+                        attacker
+                        .getComponent("equippable")
+                        ?.getEquipment("Mainhand");
+    
+                    if (
+                        held &&
+                        AXES.has(held.typeId)
+                    ) {
+    
+                        canStun = true;
+                    }
+    
+                } catch (_) {}
+            }
+        }
+    
+        // Hacha o enemigo especial
+        if (canStun) {
+    
+            // Durante inmunidad:
+            // bloquear totalmente
+            if (currentlyOnCD) {
+    
+                event.cancel = true;
+                system.run(() => playShieldSound(victim));
+                return;
+            }
+    
+            // Aplicar stun
+            event.cancel = true;
+    
+            system.run(() => {
+                applyStun(victim);
+            });
+    
+            return;
+        }
+    
+        /* ================= BLOQUEO NORMAL ================= */
+    
         if (currentlyOnCD) {
-
             event.cancel = true;
             system.run(() => playShieldSound(victim));
             return;
         }
-
-        // Aplicar stun
-        event.cancel = true;
-
-        system.run(() => {
-            applyStun(victim);
-        });
-
-        return;
-    }
-
-    /* ================= BLOQUEO NORMAL ================= */
-
-    if (currentlyOnCD) {
+    
         event.cancel = true;
         system.run(() => playShieldSound(victim));
-        return;
-    }
-
-    event.cancel = true;
-    system.run(() => playShieldSound(victim));
-});
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
 
 
 /* ================= LIMPIAR AL MORIR ================= */
 
-world.afterEvents.entityDie.subscribe((event) => {
-
-    const entity = event.deadEntity;
-
-    if (entity.typeId !== ENTITY_ID) {
-        return;
-    }
-
-    const id = entity.id;
-
-    stunnedEntities.delete(id);
-
-    stunnCooldowns.delete(id);
-
-    if (stunLoops.has(id)) {
-
-        system.clearRun(
-            stunLoops.get(id)
-        );
-
-        stunLoops.delete(id);
-    }
-});
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+    
+        const entity = event.deadEntity;
+    
+        if (entity.typeId !== ENTITY_ID) {
+            return;
+        }
+    
+        const id = entity.id;
+    
+        stunnedEntities.delete(id);
+    
+        stunnCooldowns.delete(id);
+    
+        if (stunLoops.has(id)) {
+    
+            system.clearRun(
+                stunLoops.get(id)
+            );
+    
+            stunLoops.delete(id);
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}

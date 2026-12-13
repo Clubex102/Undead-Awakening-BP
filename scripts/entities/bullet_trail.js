@@ -120,16 +120,20 @@ function slugImpact(dimension, loc, bullet, prevX, prevZ) {
     }
 }
 
-world.afterEvents.entitySpawn.subscribe((ev) => {
-    if (!BULLET_IDS.has(ev.entity.typeId)) return;
-    try {
-        const l = ev.entity.location;
-        bullets.set(ev.entity.id, { entity: ev.entity, x: l.x, y: l.y, z: l.z, still: 0 });
-        if (ev.entity.typeId === "udaw:cannonbullet") {
-            console.warn("[slug] tracked " + ev.entity.id);
-        }
-    } catch (_) {}
-});
+try {
+    world.afterEvents.entitySpawn.subscribe((ev) => {
+        if (!BULLET_IDS.has(ev.entity.typeId)) return;
+        try {
+            const l = ev.entity.location;
+            bullets.set(ev.entity.id, { entity: ev.entity, x: l.x, y: l.y, z: l.z, still: 0 });
+            if (ev.entity.typeId === "udaw:cannonbullet") {
+                console.warn("[slug] tracked " + ev.entity.id);
+            }
+        } catch (_) {}
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 system.runInterval(() => {
     for (const [id, rec] of bullets) {

@@ -87,23 +87,27 @@ function fireVolley(cannon) {
     dim.spawnParticle("udaw:gun_smoke", muzzle);
 }
 
-world.afterEvents.entitySpawn.subscribe((event) => {
-    if (event.entity.typeId !== BULLET_ID) return;
-    if (handled.has(event.entity.id)) return;
-    handled.add(event.entity.id);
-    if (handled.size > 2000) handled.clear();
-
-    system.run(() => {
-        try {
-            const projectile = event.entity.getComponent("minecraft:projectile");
-            if (!projectile) return;
-            const owner = projectile.owner;
-            if (!owner || owner.typeId !== CANNON_ID) return;
-            try { event.entity.remove(); } catch (_) {}
-            fireVolley(owner);
-        } catch (_) {}
+try {
+    world.afterEvents.entitySpawn.subscribe((event) => {
+        if (event.entity.typeId !== BULLET_ID) return;
+        if (handled.has(event.entity.id)) return;
+        handled.add(event.entity.id);
+        if (handled.size > 2000) handled.clear();
+    
+        system.run(() => {
+            try {
+                const projectile = event.entity.getComponent("minecraft:projectile");
+                if (!projectile) return;
+                const owner = projectile.owner;
+                if (!owner || owner.typeId !== CANNON_ID) return;
+                try { event.entity.remove(); } catch (_) {}
+                fireVolley(owner);
+            } catch (_) {}
+        });
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entitySpawn: ${error}`);
+}
 
 /* ================= DIVISIÓN AL RECIBIR GOLPE MELEE ================= */
 
@@ -139,38 +143,46 @@ function splitCannon(cannon) {
     cannon.remove();
 }
 
-world.afterEvents.entityHurt.subscribe((event) => {
-    const entity = event.hurtEntity;
-    if (!entity || entity.typeId !== CANNON_ID) return;
-    if (!entity.isValid) return;
-    const source = event.damageSource;
-    if (!source) return;
-    const cause = source.cause;
-    if (cause !== "entityAttack" && cause !== "entitySweepAttack") return;
-    if (!source.damagingEntity) return;
-    if (dist(entity.location, source.damagingEntity.location) > 4) return;
-    try {
-        splitCannon(entity);
-    } catch (e) {
-        console.warn("udaw pillager_cannon split error: " + e);
-    }
-});
-
-world.afterEvents.entityDie.subscribe((event) => {
-    const deadId = event.deadEntity.id;
-
-    if (crews.has(deadId)) {
-        handleCrewDeath(deadId);
-        return;
-    }
-
-    if (splitCannons.has(deadId)) {
-        splitCannons.delete(deadId);
-        for (const [crId, crewRec] of [...crews]) {
-            if (crewRec.cannonId === deadId) crews.delete(crId);
+try {
+    world.afterEvents.entityHurt.subscribe((event) => {
+        const entity = event.hurtEntity;
+        if (!entity || entity.typeId !== CANNON_ID) return;
+        if (!entity.isValid) return;
+        const source = event.damageSource;
+        if (!source) return;
+        const cause = source.cause;
+        if (cause !== "entityAttack" && cause !== "entitySweepAttack") return;
+        if (!source.damagingEntity) return;
+        if (dist(entity.location, source.damagingEntity.location) > 4) return;
+        try {
+            splitCannon(entity);
+        } catch (e) {
+            console.warn("udaw pillager_cannon split error: " + e);
         }
-    }
-});
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
+
+try {
+    world.afterEvents.entityDie.subscribe((event) => {
+        const deadId = event.deadEntity.id;
+    
+        if (crews.has(deadId)) {
+            handleCrewDeath(deadId);
+            return;
+        }
+    
+        if (splitCannons.has(deadId)) {
+            splitCannons.delete(deadId);
+            for (const [crId, crewRec] of [...crews]) {
+                if (crewRec.cannonId === deadId) crews.delete(crId);
+            }
+        }
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
+}
 
 /* ================= LIMPIEZA (MUERTE DE CREWS) ================= */
 

@@ -139,13 +139,17 @@ function repair(player, target) {
     ));
 }
 
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-    const target = event.target;
-    if (!target || target.typeId !== DESTROYED_ID) return;
-
-    event.cancel = true;
-    const player = event.player;
-    system.run(() => {
-        try { repair(player, target); } catch (_) {}
+try {
+    world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+        const target = event.target;
+        if (!target || target.typeId !== DESTROYED_ID) return;
+    
+        event.cancel = true;
+        const player = event.player;
+        system.run(() => {
+            try { repair(player, target); } catch (_) {}
+        });
     });
-});
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.playerInteractWithEntity: ${error}`);
+}
