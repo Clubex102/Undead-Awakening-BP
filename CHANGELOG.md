@@ -11,11 +11,13 @@ Todas las versiones relevantes de Undead Awakening.
   - La muerte sigue siendo real: el motor da el **loot y la XP exactamente igual** que antes.
   - Si el motor no llegara a aplicar la transformación, el script crea el cadáver a mano tras unas décimas (reserva).
 - **Física nativa del motor** (como los cubos de azufre): el cadáver tiene `minecraft:physics` con colisión y gravedad, `minecraft:collision_box`, `minecraft:pushable_by_entity` y `minecraft:pushable_by_block`. El motor integra el impulso, frena solo, choca con las paredes y se puede empujar; el corpse cae al suelo desde donde muere el zombi.
+  - Sin `minecraft:knockback_resistance`: el empujón se nota completo (antes la resistencia lo amortiguaba).
 - **Físicas simuladas estilo Conflict Honor**: el cadáver hereda la **velocidad y la dirección** del zombi al morir (el empujón del arma), se frena con rozamiento durante ~1.5 s y gira despacio mientras se desliza.
   - Sin motor de física en la capa visual: toda la capa es Molang. El script sólo escribe tres *entity properties* (`udaw:corpse_flap`, `udaw:corpse_dir`, `udaw:corpse_yaw_speed`) que el Resource Pack lee con `q.property(...)`.
   - La velocidad normalizada usa **0.3 bloques/tick** como referencia (antes 0.6): con 0.6 un empujón normal solo daba la mitad de la respuesta de las capas físicas.
   - La dirección del empujón se conserva al frenar el cadáver, para que las extremidades se relajen en la orientación correcta.
-- La pose en la que queda el cadáver **varía aleatoriamente en cada muerte** (`udaw:corpse_tilt`), sin variantes discretas de animación: cada uno se tumba en un punto ligeramente distinto.
+- La pose en la que queda el cadáver **varía aleatoriamente en cada muerte** (`udaw:corpse_tilt`): cada uno se tumba en un punto ligeramente distinto.
+- **9 variantes de caída** elegidas al azar en cada muerte (`udaw:corpse_variant`, 1..9): de espaldas, de frente, de lado izquierdo/derecho, de espaldas con giro, enrollado hacia delante, apoyado de lado y caída de bruces lenta. El Resource Pack elige la animación con un *animation controller*; si la property no llegara, se usa `fall_back`.
 - Los cadáveres no se pueden dañar y se autodestruyen a los 5 segundos (`minecraft:timer`).
 - Límite de **8 cadáveres vivos** simultáneos para que una oleada no llene el mundo de cuerpos.
 - **El loot y la XP no cambian**: la entity cadáver es puramente visual.

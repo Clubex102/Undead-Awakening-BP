@@ -41,6 +41,15 @@
                     ],
                     "default": 0.0,
                     "client_sync": true
+                },
+                "udaw:corpse_variant": {
+                    "type": "int",
+                    "range": [
+                        0,
+                        9
+                    ],
+                    "default": 0,
+                    "client_sync": true
                 }
             }
         },
@@ -56,9 +65,6 @@
                         "deals_damage": "no"
                     }
                 ]
-            },
-            "minecraft:knockback_resistance": {
-                "value": 0.6
             },
             "minecraft:physics": {
                 "has_collision": true,

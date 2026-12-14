@@ -23,6 +23,7 @@
 //                               -1 si va hacia atras, 0 si no hay empujon
 //        udaw:corpse_yaw_speed  giro actual en grados por segundo
 //        udaw:corpse_tilt       inclinacion aleatoria de la pose final
+//        udaw:corpse_variant    variante de caida (1..9), 0 = sin asignar
 //   3. Gira lentamente el cadaver mientras desliza y lo frena al llegar.
 //   4. Si la transformacion no llegara a aplicarse (por si el motor
 //      rechazara el componente), crea el cadaver a mano tras unas decimas.
@@ -74,6 +75,11 @@ const PROP_FLAP = "udaw:corpse_flap";
 const PROP_DIR = "udaw:corpse_dir";
 const PROP_TILT = "udaw:corpse_tilt";
 const PROP_YAW_SPEED = "udaw:corpse_yaw_speed";
+const PROP_VARIANT = "udaw:corpse_variant";
+// Numero de variantes de caida del Resource Pack (fall_back, fall_forward,
+// fall_side_left, fall_side_right, fall_back_twist, fall_forward_curl,
+// fall_back_propped, fall_side_dive, fall_back_limp).
+const VARIANT_COUNT = 9;
 
 // Cadaveres con fisicas activas: entity -> { ticks, dir, spin, vx, vz, ... }.
 const activeCorpses = new Map();
@@ -184,6 +190,11 @@ function setupCorpse(corpse, death) {
     // en un punto ligeramente distinto (cabeza girada, brazos con distinta
     // apertura, cuerpo algo ladeado).
     setProperty(corpse, PROP_TILT, Math.random() * 2 - 1);
+
+    // Variante de caida: cada cadaver se desploma de una forma distinta
+    // (de espaldas, de frente, de lado...). Va de 1 a 9; el 0 se reserva
+    // para "sin asignar" y el Resource Pack usa fall_back por defecto.
+    setProperty(corpse, PROP_VARIANT, 1 + Math.floor(Math.random() * VARIANT_COUNT));
 
     let location;
     try {
