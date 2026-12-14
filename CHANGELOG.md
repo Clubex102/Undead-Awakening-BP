@@ -5,16 +5,18 @@ Todas las versiones relevantes de Undead Awakening.
 ## [4.6.0] - 2026-12-12
 
 ### Ragdoll de muerte (piloto)
-- Nuevo script `scripts/corpse.js`: al morir un zombi del piloto se spawnea una **entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin física real).
+- Nuevo script `scripts/corpse.js`: al morir un zombi del piloto **se convierte en una entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin motor de física).
 - Piloto limitado a 3 zombis: `udaw:zombiecomun`, `udaw:zombie_cuirassier` y `udaw:zombierange`.
+- **El zombi se transforma en el cadáver en el sitio** (`minecraft:on_death` + `minecraft:transformation`), igual que el aldeano que se convierte en aldeano zombi. Al sustituir la entidad durante la fase de "dying" se cancelan la caída vanilla de 90 grados y el humo de la muerte.
+  - La muerte sigue siendo real: el motor da el **loot y la XP exactamente igual** que antes.
+  - Si el motor no llegara a aplicar la transformación, el script crea el cadáver a mano tras unas décimas (reserva).
+- **Física nativa del motor** (como los cubos de azufre): el cadáver tiene `minecraft:physics` con colisión y gravedad, `minecraft:collision_box`, `minecraft:pushable_by_entity` y `minecraft:pushable_by_block`. El motor integra el impulso, frena solo, choca con las paredes y se puede empujar; el corpse cae al suelo desde donde muere el zombi.
 - **Físicas simuladas estilo Conflict Honor**: el cadáver hereda la **velocidad y la dirección** del zombi al morir (el empujón del arma), se frena con rozamiento durante ~1.5 s y gira despacio mientras se desliza.
-  - Sin motor de física: toda la capa es Molang. El script sólo escribe tres *entity properties* (`udaw:corpse_flap`, `udaw:corpse_dir`, `udaw:corpse_yaw_speed`) que el Resource Pack lee con `q.property(...)`.
-  - El cadáver se frena también en paredes y en bordes de suelo, para no atravesar el mundo.
+  - Sin motor de física en la capa visual: toda la capa es Molang. El script sólo escribe tres *entity properties* (`udaw:corpse_flap`, `udaw:corpse_dir`, `udaw:corpse_yaw_speed`) que el Resource Pack lee con `q.property(...)`.
   - La velocidad normalizada usa **0.3 bloques/tick** como referencia (antes 0.6): con 0.6 un empujón normal solo daba la mitad de la respuesta de las capas físicas.
   - La dirección del empujón se conserva al frenar el cadáver, para que las extremidades se relajen en la orientación correcta.
 - La pose en la que queda el cadáver **varía aleatoriamente en cada muerte** (`udaw:corpse_tilt`), sin variantes discretas de animación: cada uno se tumba en un punto ligeramente distinto.
-- El zombi original se vuelve invisible ~2s para ocultar la caída vanilla mientras el cadáver se desploma.
-- Los cadáveres no se pueden empujar ni dañar, no tienen gravedad ni colisión, y se autodestruyen a los 5 segundos (`minecraft:timer`).
+- Los cadáveres no se pueden dañar y se autodestruyen a los 5 segundos (`minecraft:timer`).
 - Límite de **8 cadáveres vivos** simultáneos para que una oleada no llene el mundo de cuerpos.
 - **El loot y la XP no cambian**: la entity cadáver es puramente visual.
 - Nuevas entities: `entities/corpse_zombiecomun.json`, `entities/corpse_zombie_cuirassier.json`, `entities/corpse_zombierange.json`.

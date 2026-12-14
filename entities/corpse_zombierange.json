@@ -58,12 +58,18 @@
                 ]
             },
             "minecraft:knockback_resistance": {
-                "value": 1.0
+                "value": 0.6
             },
             "minecraft:physics": {
-                "has_collision": false,
-                "has_gravity": false
+                "has_collision": true,
+                "has_gravity": true
             },
+            "minecraft:collision_box": {
+                "width": 0.7,
+                "height": 0.35
+            },
+            "minecraft:pushable_by_entity": {},
+            "minecraft:pushable_by_block": {},
             "minecraft:timer": {
                 "time": 5.0,
                 "looping": false,
