@@ -97,6 +97,33 @@ function trace(typeId, message) {
     console.warn(`[corpse] ${typeId}: ${message}`);
 }
 
+// DIAGNOSTICO: tres muestras de velocidad por cadaver (ticks 1, 5 y 15) para
+// ver en el content log si el corpse se desliza, si cae o si se queda
+// clavado en el sitio.
+const movementSamples = new Map();
+
+function sampleMovement(corpse, state) {
+    if (state.ticks !== 1 && state.ticks !== 5 && state.ticks !== 15) return;
+    const typeId = corpse.typeId;
+    const count = movementSamples.get(typeId) ?? 0;
+    if (count >= 3) return;
+    movementSamples.set(typeId, count + 1);
+    let speed = 0;
+    let vertical = 0;
+    let height = 0;
+    try {
+        const velocity = corpse.getVelocity();
+        speed = Math.hypot(velocity.x, velocity.z);
+        vertical = velocity.y;
+        height = corpse.location.y;
+    } catch {
+        // sin datos de velocidad
+    }
+    console.warn(
+        `[corpse] ${typeId}: tick ${state.ticks} vel ${speed.toFixed(3)} vy ${vertical.toFixed(3)} alt ${height.toFixed(2)}`
+    );
+}
+
 function setProperty(entity, id, value) {
     try {
         entity.setProperty(id, value);
@@ -131,8 +158,16 @@ function groundLocation(dimension, location) {
 }
 
 function stopCorpse(corpse) {
+    // Solo se frena la velocidad HORIZONTAL. clearVelocity() borraria tambien
+    // la vertical y el cadaver se quedaria flotando en el aire en vez de
+    // caer al suelo.
     try {
-        corpse.clearVelocity();
+        const velocity = corpse.getVelocity();
+        corpse.applyImpulse({
+            x: -velocity.x,
+            y: 0,
+            z: -velocity.z,
+        });
     } catch {
         // sin velocidad no hay nada que parar
     }
@@ -207,8 +242,11 @@ function setupCorpse(corpse, death) {
         ticks: 0,
         dir: death ? death.dir : 0,
         spin: Math.random() < 0.5 ? -1 : 1,
-        vx: 0,
-        vz: 0,
+        // Velocidad horizontal que se quiere mantener durante el
+        // deslizamiento. Si se deja a 0, el bucle frena el cadaver en el
+        // primer tick (por eso se guarda aqui la velocidad de la muerte).
+        vx: death ? death.vx : 0,
+        vz: death ? death.vz : 0,
         setup: !death,
         stuckTicks: 0,
         lastX: location.x,
@@ -216,13 +254,13 @@ function setupCorpse(corpse, death) {
     });
 
     if (death) {
-        applyDeathImpulse(corpse, death);
+        applyDeathImpulse(corpse, death, activeCorpses.get(corpse));
     }
 }
 
 // Le da al cadaver el impulso de la muerte y conserva la orientacion del
 // zombi. El motor integra ese impulso con su fisica nativa.
-function applyDeathImpulse(corpse, death) {
+function applyDeathImpulse(corpse, death, state) {
     try {
         corpse.setRotation({ x: 0, y: death.yaw });
     } catch {
@@ -237,6 +275,11 @@ function applyDeathImpulse(corpse, death) {
         });
     } catch {
         // sin velocidad, el cadaver se queda donde cayo
+    }
+    if (state) {
+        state.vx = death.vx;
+        state.vz = death.vz;
+        state.dir = death.dir;
     }
     trace(
         corpse.typeId,
@@ -285,8 +328,7 @@ function updateCorpses() {
         if (state.setup) {
             const death = matchPendingDeath(corpse);
             if (death) {
-                state.dir = death.dir;
-                applyDeathImpulse(corpse, death);
+                applyDeathImpulse(corpse, death, state);
                 state.setup = false;
             } else if (state.ticks > 3) {
                 state.setup = false;
@@ -318,6 +360,8 @@ function updateCorpses() {
         } catch {
             // sin velocidad, el cadaver se queda donde esta
         }
+
+        sampleMovement(corpse, state);
 
         // Si el cadaver no se mueve (choque con una pared, con otro cadaver
         // o con un bloque) se frena en el sitio.

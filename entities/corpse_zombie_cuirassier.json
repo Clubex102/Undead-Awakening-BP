@@ -70,6 +70,9 @@
                 "has_collision": true,
                 "has_gravity": true
             },
+            "minecraft:movement": {
+                "value": 0.1
+            },
             "minecraft:collision_box": {
                 "width": 0.7,
                 "height": 0.35

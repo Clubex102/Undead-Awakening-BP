@@ -25,6 +25,9 @@ Todas las versiones relevantes de Undead Awakening.
 
 ### Mantenimiento
 - Versión de los manifiestos actualizada a `4.6.0` (Behavior Pack y Resource Pack).
+- **Corrección del cadaver congelado**: el impulso de la muerte se aplicaba al corpse, pero su velocidad no se guardaba en el estado del bucle, así que el script frenaba el cadáver en el primer tick (`clearVelocity()`), que además borraba la velocidad vertical: el corpse se quedaba clavado en el sitio y no caía por gravedad. Ahora la velocidad de la muerte se guarda y el frenado solo afecta a la componente horizontal.
+- El cadaver recibe `minecraft:movement` (0.1) para que el motor le aplique rozamiento al suelo, igual que a los cubos: al empujarlo se frena solo.
+- Nuevo diagnóstico en el content log: tres muestras de velocidad por cadaver (`tick`, `vel`, `vy`, `alt`).
 
 ## [4.5.0] - 2026-12-12
 
