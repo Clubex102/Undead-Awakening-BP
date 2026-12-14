@@ -24,6 +24,15 @@
                     "default": 0.0,
                     "client_sync": true
                 },
+                "udaw:corpse_tilt": {
+                    "type": "float",
+                    "range": [
+                        -1.0,
+                        1.0
+                    ],
+                    "default": 0.0,
+                    "client_sync": true
+                },
                 "udaw:corpse_yaw_speed": {
                     "type": "float",
                     "range": [

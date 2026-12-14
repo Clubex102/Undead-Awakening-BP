@@ -56,6 +56,7 @@ const MIN_PUSH_SPEED = 0.02;
 
 const PROP_FLAP = "udaw:corpse_flap";
 const PROP_DIR = "udaw:corpse_dir";
+const PROP_TILT = "udaw:corpse_tilt";
 const PROP_YAW_SPEED = "udaw:corpse_yaw_speed";
 
 // Cadaveres con fisicas activas: entity -> { ticks, dir, spin, vx, vz, ... }.
@@ -328,6 +329,11 @@ try {
                 lastX: location.x,
                 lastZ: location.z,
             });
+
+            // Inclinacion aleatoria de la pose final: cada cadaver queda
+            // tumbado en un punto ligeramente distinto (cabeza girada, brazos
+            // con distinta apertura, cuerpo algo ladeado).
+            setProperty(corpse, PROP_TILT, Math.random() * 2 - 1);
 
             trace(
                 dead.typeId,
