@@ -45,8 +45,10 @@ const SLIDE_TICKS = 30;
 const SLIDE_DAMPING = 0.82;
 // Velocidad maxima del cadaver en bloques por tick (limite de seguridad).
 const MAX_SLIDE_SPEED = 0.6;
-// Velocidad a la que el "flap" (la inclinacion del torso) llega a 1.
-const FLAP_REFERENCE = 0.6;
+// Velocidad a la que el "flap" (la inclinacion del torso y el arrastre de
+// las extremidades) llega a 1. Con 0.3 un empujon normal ya da la respuesta
+// completa; con 0.6 los conservatism se quedaban en la mitad.
+const FLAP_REFERENCE = 0.3;
 // Giro lento mientras desliza, en grados por tick.
 const SPIN_MIN_DEG = 1.5;
 const SPIN_MAX_DEG = 4.5;
@@ -137,7 +139,8 @@ function stopCorpse(corpse) {
         // sin velocidad no hay nada que parar
     }
     setProperty(corpse, PROP_FLAP, 0);
-    setProperty(corpse, PROP_DIR, 0);
+    // La direccion NO se pone a 0: las extremidades se relajan poco a poco
+    // hacia la pose final y necesitan conservar el signo para settles bien.
     setProperty(corpse, PROP_YAW_SPEED, 0);
 }
 
