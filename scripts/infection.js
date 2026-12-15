@@ -27,6 +27,7 @@ function setInf(p,v){
     try{ p.setDynamicProperty("udaw:infection", c); }catch(_){}
     updateDebuffs(p,c);
     pushInfUI(p,c);
+    notifyTierChange(p,c);
     return c;
 }
 
@@ -51,31 +52,63 @@ try {
     console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
 }
 
+// Escala de infeccion en 7 tramos. Los efectos se recalculan cada vez que
+// cambia el valor, asi que al curarse (comida) el jugador se queda solo con
+// los efectos que le tocan por su nivel actual: la infeccion nunca es una
+// sentencia, se puede salir de ella comiendo.
+//   0-20   limpio
+//   21-40  lentitud I
+//   41-60  lentitud I + debilidad I
+//   61-80  lentitud II + debilidad I + fatiga minera I
+//   81-90  lentitud II + debilidad II + fatiga minera I + hambre II + nausea
+//   91-99  lentitud III + debilidad II + fatiga minera II + hambre III + nausea + ceguera
+//   100    todo lo anterior + wither (el Abismo te reclama; se corta comiendo)
+const INFECTION_TIERS = [
+    { min: 0,   effects: [] },
+    { min: 21,  effects: [["slowness",0]] },
+    { min: 41,  effects: [["slowness",0],["weakness",0]] },
+    { min: 61,  effects: [["slowness",1],["weakness",0],["mining_fatigue",0]] },
+    { min: 81,  effects: [["slowness",1],["weakness",1],["mining_fatigue",0],["hunger",1],["nausea",0]] },
+    { min: 91,  effects: [["slowness",2],["weakness",1],["mining_fatigue",1],["hunger",2],["nausea",0],["blindness",0]] },
+    { min: 100, effects: [["slowness",2],["weakness",1],["mining_fatigue",1],["hunger",2],["nausea",0],["blindness",0],["wither",0]] }
+];
+const INFECTION_EFFECTS = ["slowness","weakness","nausea","wither","mining_fatigue","hunger","blindness"];
+const INFECTION_DUR = 1000000;
+
+// 0 = sano, 6 = tramo final. Cuanto mas alto, peor.
+function infectionTier(lvl){
+    let tier = 0;
+    for(let i=0;i<INFECTION_TIERS.length;i++){
+        if(lvl>=INFECTION_TIERS[i].min) tier=i;
+    }
+    return tier;
+}
+
+// Aviso sonoro al cambiar de tramo: un solo sonido, sin mensajes en el chat,
+// para que el jugador note que la infeccion le ha cambiado el cuerpo.
+const tierMap = new Map();
+function notifyTierChange(p, v){
+    const tier = infectionTier(v);
+    const prev = tierMap.get(p.id);
+    tierMap.set(p.id, tier);
+    if(prev === undefined || prev === tier) return;
+    try{
+        if(tier > prev){
+            p.dimension.playSound("minecraft:entity.wither.ambient", p.location, {volume:0.35, pitch:1.6});
+        }else{
+            p.dimension.playSound("minecraft:item.honey_bottle.drink", p.location, {volume:0.45, pitch:1.0});
+        }
+    }catch(_){}
+}
+
 function updateDebuffs(player, lvl){
     try{
-        try{ player.removeEffect("slowness"); }catch(_){}
-        try{ player.removeEffect("weakness"); }catch(_){}
-        try{ player.removeEffect("nausea"); }catch(_){}
-        try{ player.removeEffect("wither"); }catch(_){}
-        try{ player.removeEffect("mining_fatigue"); }catch(_){}
-        const DUR = 1000000;
-        if(lvl>=91){
-            try{ player.addEffect("wither", DUR, {amplifier:0, showParticles:false}); }catch(_){}
-            try{ player.addEffect("slowness", DUR, {amplifier:1, showParticles:false}); }catch(_){}
-            try{ player.addEffect("weakness", DUR, {amplifier:1, showParticles:false}); }catch(_){}
-            try{ player.addEffect("mining_fatigue", DUR, {amplifier:0, showParticles:false}); }catch(_){}
-        }else if(lvl>=81){
-            try{ player.addEffect("slowness", DUR, {amplifier:1, showParticles:false}); }catch(_){}
-            try{ player.addEffect("weakness", DUR, {amplifier:1, showParticles:false}); }catch(_){}
-            try{ player.addEffect("nausea", 100, {amplifier:0, showParticles:false}); }catch(_){}
-        }else if(lvl>=61){
-            try{ player.addEffect("slowness", DUR, {amplifier:1, showParticles:false}); }catch(_){}
-            try{ player.addEffect("weakness", DUR, {amplifier:0, showParticles:false}); }catch(_){}
-        }else if(lvl>=41){
-            try{ player.addEffect("slowness", DUR, {amplifier:0, showParticles:false}); }catch(_){}
-            try{ player.addEffect("weakness", DUR, {amplifier:0, showParticles:false}); }catch(_){}
-        }else if(lvl>=21){
-            try{ player.addEffect("slowness", DUR, {amplifier:0, showParticles:false}); }catch(_){}
+        for(const id of INFECTION_EFFECTS){
+            try{ player.removeEffect(id); }catch(_){}
+        }
+        const tier = INFECTION_TIERS[infectionTier(lvl)];
+        for(const [id, amplifier] of tier.effects){
+            try{ player.addEffect(id, INFECTION_DUR, {amplifier:amplifier, showParticles:false}); }catch(_){}
         }
         // Overlay JSON UI en RP: captura el protocolo UDAW_INF_<n> del title (sin actionbar, sin loops)
     }catch(e){ console.warn("[infection] debuff fail "+e); }

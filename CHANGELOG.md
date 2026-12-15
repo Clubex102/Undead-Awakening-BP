@@ -26,6 +26,21 @@ Todas las versiones relevantes de Undead Awakening.
 - **El loot y la XP no cambian**: la entity cadáver es puramente visual.
 - Nuevas entities: `entities/corpse_zombiecomun.json`, `entities/corpse_zombie_cuirassier.json`, `entities/corpse_zombierange.json`, `entities/corpse_zombieminer.json`, `entities/corpse_zombie_lance.json`, `entities/corpse_zombie_igniter.json`, `entities/corpse_zombie_shovel.json`, `entities/corpse_zombiewc.json`, `entities/corpse_zombie_fisher.json`, `entities/corpse_zombie_boarder.json`, `entities/corpse_plzombie.json`, `entities/corpse_pillagerzombie.json`, `entities/corpse_vindicatorzombie.json`, `entities/corpse_evocatorzombie.json` y `entities/corpse_zombietnt.json`.
 
+### Asedio e infeccion: escalada de verdad
+- **El asedio escala por TIPO, no por cantidad**: el numero de zombis de cada oleada no cambia, pero su mezcla si. Antes las cinco oleadas normales usaban la misma bolsa al azar (7/10 comun, 1/10 arquero, 2/10 lanza) asi que la oleada 5 era una copia de la 1; ahora cada oleada introduce un tipo nuevo y sube la proporcion de los mas peligrosos.
+  - Modo normal: O1 solo comun; O2 mete arquero y minero; O3 mete lanza y *wc*; O4 mete plzombie, pala y los 5 elites; O5 sube plzombie e igniter y cierra con 2 coraceros y la caballeria.
+  - Modo *death*: la 1 es comun y arquero, la 2 mete lanza y *wc*, la 3 mete plzombie y pala, la 4 y la 5 suben la elite, y la 6 sigue siendo la oleada final de 26 elites.
+  - El reparto se hace con una tabla de composicion por oleada (`NORMAL_INFANTRY_MIX`, `NORMAL_SPECIALIST_MIX`, `DEATH_INFANTRY_MIX`, `DEATH_SPECIALIST_MIX`) que se escala con el numero de jugadores sin que se pierda ni un zombi del total.
+- **Descanso entre oleadas de 30 s a 20 s** (`WAVE_REST_TICKS`), con la cuenta atras ajustada a `[20, 10, 5, 4, 3, 2, 1]` y los textos "Proxima oleada en 20 s" en los 5 idiomas.
+- **`doMobSpawning` por dimension**: el gamerule se desactiva y se restaura **siempre en la dimension donde ocurre el asedio** (`Dimension.runCommand`). Antes se restauraba en la dimension del jugador que anunciaba o del primero de la lista: si alguien cruzaba de dimension a mitad de asedio, esa dimension se quedaba **para siempre** sin spawns.
+- **El botin se reparte entre los participantes**: cuenta como participante quien inicio el asedio y quien golpeo a un zombi de la horda (tag `udaw_raid_zombie`, directamente o con un proyectil). Cada uno recibe el botin completo (hierro, manzanas doradas, diamantes, XP, toterms) y la reparacion de su armadura; el bonus de supervivencia ("inmortal"/"guerra") y el "alma" del modo *death* son para los que no cayeron.
+
+### Infeccion: los debuffs escalan de verdad
+- La infeccion se divide en **7 tramos** con efectos cada vez mas duros, en vez de los 5 anteriores (donde los tramos 41-60 y 61-80 eran exactamente lo mismo y la nausea de 81 duraba 5 s):
+  - 0-20 limpio; 21-40 lentitud I; 41-60 lentitud I + debilidad I; 61-80 lentitud II + debilidad I + fatiga minera I; 81-90 lentitud II + debilidad II + fatiga minera I + hambre II + nausea permanente; 91-99 lentitud III + debilidad II + fatiga minera II + hambre III + nausea + ceguera; 100 todo lo anterior + wither.
+- **La infeccion nunca es una muerte**: los efectos se recalculan en cada cambio de valor, asi que al curarse (comida) el jugador se queda solo con los efectos de su nivel actual. El wither del tramo 100 es el unico con dano y se corta comiendo.
+- **Aviso sonoro al cambiar de tramo** (un solo sonido, sin mensajes en el chat) para que se note que el cuerpo ha cambiado.
+
 ### Mantenimiento
 - Versión de los manifiestos actualizada a `4.6.0` (Behavior Pack y Resource Pack).
 - **Corrección del cadaver congelado**: el impulso de la muerte se aplicaba al corpse, pero su velocidad no se guardaba en el estado del bucle, así que el script frenaba el cadáver en el primer tick (`clearVelocity()`), que además borraba la velocidad vertical: el corpse se quedaba clavado en el sitio y no caía por gravedad. Ahora la velocidad de la muerte se guarda y el frenado solo afecta a la componente horizontal.

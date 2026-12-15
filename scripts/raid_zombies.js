@@ -4,7 +4,7 @@ import { t, tr } from "./i18n.js";
 
 const RAID_ITEM_ID = "udaw:raid_bottle";
 const RAID_SCAN_RANGE = 120;
-const WAVE_REST_TICKS = 600;
+const WAVE_REST_TICKS = 400; // 20 s entre oleadas
 const RAID_SPAWN_EFFECT_TICKS = 70;
 const RAID_SPAWN_ANIMATION = "animation.zombie.spawn";
 
@@ -21,10 +21,22 @@ const VINDICATOR_ZOMBIE = "udaw:vindicatorzombie";
 const EVOCATOR_ZOMBIE = "udaw:evocatorzombie";
 const ZOMBIE_CUIRASSIER = "udaw:zombie_cuirassier";
 
-const INFANTRY_UNITS = [ZOMBIE_COMUN, ZOMBIE_RANGE, ZOMBIE_LANCE];
-const INFANTRY_WEIGHTS = [7, 1, 2];
-const SPECIALIST_UNITS = [ZOMBIE_MINER, ZOMBIE_WC, ZOMBIE_IGNITER, PL_ZOMBIE, ZOMBIE_SHOVEL];
-const SPECIALIST_WEIGHTS = [12, 12, 2, 8, 8];
+// Composicion de las oleadas: el NUMERO de zombis no cambia, cambia el TIPO.
+// Cada oleada mete un tipo nuevo y sube la proporcion de los mas peligrosos,
+// de modo que la escalada se nota sin que el asedio crezca en cantidad.
+const NORMAL_INFANTRY_MIX = {
+    1: [[ZOMBIE_COMUN, 12]],
+    2: [[ZOMBIE_COMUN, 9], [ZOMBIE_RANGE, 3]],
+    3: [[ZOMBIE_COMUN, 7], [ZOMBIE_RANGE, 3], [ZOMBIE_LANCE, 2]],
+    4: [[ZOMBIE_COMUN, 5], [ZOMBIE_RANGE, 3], [ZOMBIE_LANCE, 2], [PL_ZOMBIE, 2]],
+    5: [[ZOMBIE_COMUN, 4], [ZOMBIE_RANGE, 2], [ZOMBIE_LANCE, 3], [PL_ZOMBIE, 3]]
+};
+const NORMAL_SPECIALIST_MIX = {
+    2: [[ZOMBIE_MINER, 4]],
+    3: [[ZOMBIE_MINER, 4], [ZOMBIE_WC, 2]],
+    4: [[ZOMBIE_MINER, 2], [ZOMBIE_WC, 2], [ZOMBIE_SHOVEL, 2]],
+    5: [[ZOMBIE_MINER, 2], [ZOMBIE_WC, 2], [ZOMBIE_SHOVEL, 2], [ZOMBIE_IGNITER, 2]]
+};
 const ELITE_UNITS = [PILLAGER_ZOMBIE, VINDICATOR_ZOMBIE];
 // Direcciones cardinales: la clave interna (EN) se usa para la logica,
 // la clave de traduccion se usa para mostrar el nombre localizado.
@@ -35,10 +47,20 @@ const CARDINAL_DIRECTIONS = [
     { id: "OESTE", key: "udaw.direction.oeste" },
 ];
 
-const DEATH_INFANTRY_UNITS = [ZOMBIE_COMUN, ZOMBIE_RANGE, ZOMBIE_LANCE, PILLAGER_ZOMBIE, VINDICATOR_ZOMBIE];
-const DEATH_INFANTRY_WEIGHTS = [5, 1, 2, 3, 3];
-const DEATH_SPECIALIST_UNITS = [ZOMBIE_MINER, ZOMBIE_WC, ZOMBIE_IGNITER, PL_ZOMBIE, ZOMBIE_SHOVEL, PILLAGER_ZOMBIE, VINDICATOR_ZOMBIE];
-const DEATH_SPECIALIST_WEIGHTS = [10, 10, 2, 6, 6, 4, 4];
+const DEATH_INFANTRY_MIX = {
+    1: [[ZOMBIE_COMUN, 12], [ZOMBIE_RANGE, 2]],
+    2: [[ZOMBIE_COMUN, 9], [ZOMBIE_RANGE, 3], [ZOMBIE_LANCE, 2]],
+    3: [[ZOMBIE_COMUN, 7], [ZOMBIE_RANGE, 3], [ZOMBIE_LANCE, 2], [PL_ZOMBIE, 2]],
+    4: [[ZOMBIE_COMUN, 5], [ZOMBIE_RANGE, 3], [ZOMBIE_LANCE, 2], [PL_ZOMBIE, 2], [PILLAGER_ZOMBIE, 2]],
+    5: [[ZOMBIE_COMUN, 4], [ZOMBIE_RANGE, 2], [ZOMBIE_LANCE, 3], [PL_ZOMBIE, 3], [PILLAGER_ZOMBIE, 2]]
+};
+const DEATH_SPECIALIST_MIX = {
+    1: [[ZOMBIE_MINER, 3]],
+    2: [[ZOMBIE_MINER, 3], [ZOMBIE_WC, 2]],
+    3: [[ZOMBIE_MINER, 2], [ZOMBIE_WC, 2], [ZOMBIE_SHOVEL, 2]],
+    4: [[ZOMBIE_MINER, 2], [ZOMBIE_WC, 2], [ZOMBIE_SHOVEL, 2], [ZOMBIE_IGNITER, 2]],
+    5: [[ZOMBIE_MINER, 3], [ZOMBIE_WC, 3], [ZOMBIE_SHOVEL, 2], [ZOMBIE_IGNITER, 2]]
+};
 const WAVE6_ELITE_POOL = [PILLAGER_ZOMBIE, VINDICATOR_ZOMBIE, EVOCATOR_ZOMBIE, ZOMBIE_CUIRASSIER];
 
 const CAVALRY_ZOMBIE = "minecraft:zombie";
@@ -132,19 +154,66 @@ const state = {
     lastKillTick: 0,
     idleWarningShown: false,
     zombiesDespawned: false,
-    missingSince: {}
+    missingSince: {},
+    dimensionId: null,
+    mobSpawningDisabled: false,
+    participants: new Map()
 };
 
 const ALLOWED_ADMINS = [];
 
-function weightedChoice(items, weights) {
-    const total = weights.reduce((a, b) => a + b, 0);
-    let r = Math.random() * total;
-    for (let i = 0; i < items.length; i++) {
-        r -= weights[i];
-        if (r <= 0) return items[i];
+// --- doMobSpawning por dimension ------------------------------------------
+// El gamerule es global de la dimension. Antes se desactivaba en la dimension
+// del jugador que inicio el asedio pero se restauraba en la del jugador que
+// anunciaba (o del primero de la lista): si alguien cruzaba de dimension a
+// mitad de asedio, esa dimension se quedaba sin spawns para siempre.
+function setMobSpawningForDimension(dimensionId, enabled) {
+    if (!dimensionId) return;
+    const command = `gamerule doMobSpawning ${enabled ? "true" : "false"}`;
+    try {
+        world.getDimension(dimensionId).runCommand(command);
+        return;
+    } catch (_) {}
+    try {
+        for (const p of world.getPlayers()) {
+            if (p.dimension?.id !== dimensionId) continue;
+            p.runCommand(command);
+            break;
+        }
+    } catch (_) {}
+}
+
+function enableRaidMobSpawning() {
+    if (!state.mobSpawningDisabled) return;
+    const dimensionId = state.dimensionId;
+    state.mobSpawningDisabled = false;
+    state.dimensionId = null;
+    setMobSpawningForDimension(dimensionId, true);
+}
+
+function disableRaidMobSpawning(dimensionId) {
+    if (!dimensionId) return;
+    setMobSpawningForDimension(dimensionId, false);
+    state.dimensionId = dimensionId;
+    state.mobSpawningDisabled = true;
+}
+
+// Reparte `total` zombis entre los tipos de la mezcla respetando los pesos y
+// sin perder ni uno: el ultimo tipo de la lista absorbe el resto.
+function spreadComposition(total, mix) {
+    const result = [];
+    if (!mix || !mix.length || total <= 0) return result;
+    const weightSum = mix.reduce((acc, m) => acc + m[1], 0) || 1;
+    let assigned = 0;
+    for (let i = 0; i < mix.length; i++) {
+        const typeId = mix[i][0];
+        const weight = mix[i][1];
+        let count = i === mix.length - 1 ? total - assigned : Math.floor((total * weight) / weightSum);
+        if (count < 0) count = 0;
+        if (count > 0) result.push([typeId, count]);
+        assigned += count;
     }
-    return items[items.length - 1];
+    return result;
 }
 
 function randomChoice(list) {
@@ -567,6 +636,44 @@ function refreshZombiePositions() {
     } catch {}
 }
 
+// --- Participantes del asedio ---------------------------------------------
+// Cuenta como participante quien inicio el asedio y quien golpeo a un zombi
+// del asedio (tag udaw_raid_zombie), directamente o con un proyectil.
+function creditParticipant(player, kill) {
+    if (!player || player.typeId !== "minecraft:player") return;
+    let rec = state.participants.get(player.id);
+    if (!rec) {
+        rec = { id: player.id, kills: 0, died: false };
+        state.participants.set(player.id, rec);
+    }
+    if (kill) rec.kills++;
+}
+
+function getDamageSourcePlayer(damageSource) {
+    try {
+        const direct = damageSource?.damagingEntity;
+        if (direct && direct.typeId === "minecraft:player") return direct;
+        const owner = damageSource?.projectile?.owner;
+        if (owner && owner.typeId === "minecraft:player") return owner;
+    } catch (_) {}
+    return null;
+}
+
+function getRaidParticipants() {
+    const list = [];
+    const players = world.getPlayers();
+    for (const rec of state.participants.values()) {
+        const p = players.find(x => x.id === rec.id);
+        if (!p) continue;
+        list.push({ player: p, kills: rec.kills, died: rec.died });
+    }
+    // Quien inicio el asedio cuenta siempre, aunque no haya golpeado a nadie.
+    if (state.player && isEntityValid(state.player) && !list.some(x => x.player.id === state.player.id)) {
+        list.push({ player: state.player, kills: 0, died: state.playerDied });
+    }
+    return list;
+}
+
 function giveBasicRewards(player) {
     if (!isEntityValid(player)) return;
     const isDeath = state.deathMode;
@@ -618,41 +725,49 @@ function giveDeathSurvivalBonus(player) {
 }
 
 function finishRaid(player) {
-    const died = state.playerDied;
     const wasDeathMode = state.deathMode;
 
-    try { player?.runCommand("gamerule doMobSpawning true"); } catch {}
+    enableRaidMobSpawning();
 
-    if (player && isEntityValid(player)) {
-        giveBasicRewards(player);
+    // El botin se entrega a CADA participante: en multijugador el asedio no
+    // se queda solo con el jugador que lo inicio.
+    const participants = getRaidParticipants();
+    const recipients = participants.length
+        ? participants
+        : (isEntityValid(player) ? [{ player: player, kills: 0, died: state.playerDied }] : []);
+
+    for (const part of recipients) {
+        const target = part.player;
+        if (!isEntityValid(target)) continue;
+        giveBasicRewards(target);
         if (wasDeathMode) {
-            player.sendMessage(t("udaw.raid.rewards.death.title"));
-            player.sendMessage(t("udaw.raid.rewards.death.body"));
-            player.sendMessage(t("udaw.raid.rewards.death.delivered"));
+            target.sendMessage(t("udaw.raid.rewards.death.title"));
+            target.sendMessage(t("udaw.raid.rewards.death.body"));
+            target.sendMessage(t("udaw.raid.rewards.death.delivered"));
         } else {
-            player.sendMessage(t("udaw.raid.rewards.normal.title"));
-            player.sendMessage(t("udaw.raid.rewards.normal.body"));
-            player.sendMessage(t("udaw.raid.rewards.normal.delivered"));
+            target.sendMessage(t("udaw.raid.rewards.normal.title"));
+            target.sendMessage(t("udaw.raid.rewards.normal.body"));
+            target.sendMessage(t("udaw.raid.rewards.normal.delivered"));
         }
 
-        if (wasDeathMode || !died) {
-            giveBonusRewards(player);
+        if (wasDeathMode || !part.died) {
+            giveBonusRewards(target);
             if (wasDeathMode) {
-                player.sendMessage(t("udaw.raid.rewards.war.title"));
-                player.sendMessage(t("udaw.raid.rewards.war.body"));
-                player.sendMessage(t("udaw.raid.rewards.war.delivered"));
+                target.sendMessage(t("udaw.raid.rewards.war.title"));
+                target.sendMessage(t("udaw.raid.rewards.war.body"));
+                target.sendMessage(t("udaw.raid.rewards.war.delivered"));
             } else {
-                player.sendMessage(t("udaw.raid.rewards.immortal.title"));
-                player.sendMessage(t("udaw.raid.rewards.immortal.body"));
-                player.sendMessage(t("udaw.raid.rewards.immortal.delivered"));
+                target.sendMessage(t("udaw.raid.rewards.immortal.title"));
+                target.sendMessage(t("udaw.raid.rewards.immortal.body"));
+                target.sendMessage(t("udaw.raid.rewards.immortal.delivered"));
             }
         }
 
-        if (wasDeathMode && !died) {
-            giveDeathSurvivalBonus(player);
-            player.sendMessage(t("udaw.raid.rewards.soul.title"));
-            player.sendMessage(t("udaw.raid.rewards.soul.body"));
-            player.sendMessage(t("udaw.raid.rewards.soul.delivered"));
+        if (wasDeathMode && !part.died) {
+            giveDeathSurvivalBonus(target);
+            target.sendMessage(t("udaw.raid.rewards.soul.title"));
+            target.sendMessage(t("udaw.raid.rewards.soul.body"));
+            target.sendMessage(t("udaw.raid.rewards.soul.delivered"));
         }
     }
 
@@ -668,6 +783,7 @@ function finishRaid(player) {
     state.deathMode = false;
     state.zombiesDespawned = false;
     state.missingSince = {};
+    state.participants = new Map();
 }
 
 function cleanupRaid() {
@@ -683,7 +799,8 @@ function cleanupRaid() {
     state.deathMode = false;
     state.zombiesDespawned = false;
     state.missingSince = {};
-    try { world.getPlayers()[0]?.runCommand("gamerule doMobSpawning true"); } catch {}
+    state.participants = new Map();
+    enableRaidMobSpawning();
 }
 
 function advanceRaid(player) {
@@ -700,8 +817,11 @@ function advanceRaid(player) {
         try { player.removeEffect("minecraft:bad_omen"); } catch {}
     }
     state.playerDied = false;
+    state.participants = new Map();
+    creditParticipant(player, false);
 
-    try { player.runCommand("gamerule doMobSpawning false"); } catch {}
+    // El spawn natural se apaga solo en la dimension donde ocurre el asedio.
+    disableRaidMobSpawning(player.dimension.id);
 
     if (state.deathMode) {
         broadcastMessage(player, t("udaw.raid.start.death.title"));
@@ -747,7 +867,7 @@ function completeWave(player) {
         broadcastMessage(announcer, text);
     }
 
-    scheduleCountdown(announcer, 30);
+    scheduleCountdown(announcer, 20);
 
     system.runTimeout(() => {
         if (!state.active) return;
@@ -765,6 +885,13 @@ function startWave(player, waveNumber) {
     const base = player.location;
     const isDeath = state.deathMode;
     const counts = isDeath ? getDeathWaveCounts(player)[waveNumber] : getWaveCounts(player)[waveNumber];
+
+    // Si el jugador cambio de dimension entre el inicio y esta oleada, el
+    // gamerule viaja con el asedio.
+    if (state.dimensionId !== dimension.id) {
+        enableRaidMobSpawning();
+        disableRaidMobSpawning(dimension.id);
+    }
 
     state.currentDirection = randomChoice(CARDINAL_DIRECTIONS);
     state.active = true;
@@ -816,18 +943,20 @@ function startWave(player, waveNumber) {
     };
 
     if (isDeath) {
-        const deathInfantryPool = DEATH_INFANTRY_UNITS;
-        const deathInfantryWeights = DEATH_INFANTRY_WEIGHTS;
-        const deathSpecialistPool = DEATH_SPECIALIST_UNITS;
-        const deathSpecialistWeights = DEATH_SPECIALIST_WEIGHTS;
+        const deathInfantryMix = DEATH_INFANTRY_MIX[waveNumber] || [];
+        const deathSpecialistMix = DEATH_SPECIALIST_MIX[waveNumber] || [];
 
-        for (let i = 0; i < counts.infantry; i++) {
-            register(spawnRaidEntity(dimension, base, weightedChoice(deathInfantryPool, deathInfantryWeights), directionVec));
+        for (const [typeId, count] of spreadComposition(counts.infantry || 0, deathInfantryMix)) {
+            for (let i = 0; i < count; i++) {
+                register(spawnRaidEntity(dimension, base, typeId, directionVec));
+            }
         }
 
         if (waveNumber >= 1) {
-            for (let i = 0; i < counts.specialists; i++) {
-                register(spawnRaidEntity(dimension, base, weightedChoice(deathSpecialistPool, deathSpecialistWeights), directionVec));
+            for (const [typeId, count] of spreadComposition(counts.specialists || 0, deathSpecialistMix)) {
+                for (let i = 0; i < count; i++) {
+                    register(spawnRaidEntity(dimension, base, typeId, directionVec));
+                }
             }
         }
 
@@ -852,18 +981,25 @@ function startWave(player, waveNumber) {
         if (waveNumber === 5) spawnCavalry(1);
         if (waveNumber === 6) spawnCavalry(2);
     } else {
-        for (let i = 0; i < counts.infantry; i++) {
-            register(spawnRaidEntity(dimension, base, weightedChoice(INFANTRY_UNITS, INFANTRY_WEIGHTS), directionVec));
+        const normalInfantryMix = NORMAL_INFANTRY_MIX[waveNumber] || [];
+        const normalSpecialistMix = NORMAL_SPECIALIST_MIX[waveNumber] || [];
+
+        for (const [typeId, count] of spreadComposition(counts.infantry || 0, normalInfantryMix)) {
+            for (let i = 0; i < count; i++) {
+                register(spawnRaidEntity(dimension, base, typeId, directionVec));
+            }
         }
 
         if (waveNumber >= 2) {
-            for (let i = 0; i < counts.specialists; i++) {
-                register(spawnRaidEntity(dimension, base, weightedChoice(SPECIALIST_UNITS, SPECIALIST_WEIGHTS), directionVec));
+            for (const [typeId, count] of spreadComposition(counts.specialists || 0, normalSpecialistMix)) {
+                for (let i = 0; i < count; i++) {
+                    register(spawnRaidEntity(dimension, base, typeId, directionVec));
+                }
             }
-            for (let i = 0; i < counts.tnt; i++) {
+            for (let i = 0; i < (counts.tnt || 0); i++) {
                 register(spawnRaidEntity(dimension, base, ZOMBIE_IGNITER, directionVec));
             }
-            for (let i = 0; i < counts.plZombie; i++) {
+            for (let i = 0; i < (counts.plZombie || 0); i++) {
                 register(spawnRaidEntity(dimension, base, PL_ZOMBIE, directionVec));
             }
         }
@@ -891,7 +1027,7 @@ function startWave(player, waveNumber) {
 function scheduleCountdown(player, totalSeconds) {
     try {
         if (!player) return;
-        const announceTimes = [30, 20, 10, 5, 4, 3, 2, 1];
+        const announceTimes = [20, 10, 5, 4, 3, 2, 1];
         for (const s of announceTimes) {
             if (s > totalSeconds) continue;
             const delayTicks = (totalSeconds - s) * 20;
@@ -999,6 +1135,24 @@ try {
 }
 
 try {
+    // Quien golpea a un zombi del asedio cuenta como participante, aunque no
+    // llegue a matarlo: el botin se reparte entre los que han lutado.
+    world.afterEvents.entityHurt.subscribe((event) => {
+        try {
+            if (!state.active) return;
+            const hurt = event.hurtEntity;
+            if (!hurt) return;
+            let tagged = false;
+            try { tagged = hurt.hasTag("udaw_raid_zombie"); } catch (_) {}
+            if (!tagged) return;
+            creditParticipant(getDamageSourcePlayer(event.damageSource), false);
+        } catch (_) {}
+    });
+} catch (error) {
+    console.warn(`[event] Could not subscribe to world.entityHurt: ${error}`);
+}
+
+try {
     world.afterEvents.entityDie.subscribe((event) => {
         const entity = event.deadEntity;
         if (!isEntityValid(entity)) return;
@@ -1006,12 +1160,21 @@ try {
         if (state.active && state.playerId && entity.id === state.playerId) {
             state.playerDied = true;
         }
-    
+
+        // Si muere un participante, deja de cobrar el bonus de supervivencia.
+        if (entity.typeId === "minecraft:player") {
+            const rec = state.participants.get(entity.id);
+            if (rec) rec.died = true;
+        }
+
         const entityId = entity.id;
         if (!entityId) return;
         if (!state.active || !isEntityValid(state.player)) return;
         if (!state.livingInWave.has(entityId) && !state.trackedEntities.has(entityId)) return;
-    
+
+        // Credito de baja: quien mato al zombi del asedio cuenta como participante.
+        creditParticipant(getDamageSourcePlayer(event.damageSource), true);
+
         state.livingInWave.delete(entityId);
         state.trackedEntities.delete(entityId);
         state.waveSpawned = Math.max(0, state.waveSpawned - 1);
@@ -1106,6 +1269,5 @@ function cancelRaid(player) {
     }
 
     announce(player, t("udaw.raid.cancel.success"));
-    try { player.runCommand("gamerule doMobSpawning true"); } catch {}
     finishRaid(player);
 }
