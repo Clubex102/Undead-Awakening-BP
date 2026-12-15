@@ -43,6 +43,18 @@ const CORPSE_MAP = new Map([
     ["udaw:zombiecomun", "udaw:corpse_zombiecomun"],
     ["udaw:zombie_cuirassier", "udaw:corpse_zombie_cuirassier"],
     ["udaw:zombierange", "udaw:corpse_zombierange"],
+    ["udaw:zombieminer", "udaw:corpse_zombieminer"],
+    ["udaw:zombie_lance", "udaw:corpse_zombie_lance"],
+    ["udaw:zombie_igniter", "udaw:corpse_zombie_igniter"],
+    ["udaw:zombie_shovel", "udaw:corpse_zombie_shovel"],
+    ["udaw:zombiewc", "udaw:corpse_zombiewc"],
+    ["udaw:zombie_fisher", "udaw:corpse_zombie_fisher"],
+    ["udaw:zombie_boarder", "udaw:corpse_zombie_boarder"],
+    ["udaw:plzombie", "udaw:corpse_plzombie"],
+    ["udaw:pillagerzombie", "udaw:corpse_pillagerzombie"],
+    ["udaw:vindicatorzombie", "udaw:corpse_vindicatorzombie"],
+    ["udaw:evocatorzombie", "udaw:corpse_evocatorzombie"],
+    ["udaw:zombietnt", "udaw:corpse_zombietnt"],
 ]);
 const CORPSE_IDS = new Set(CORPSE_MAP.values());
 
@@ -98,8 +110,8 @@ const activeCorpses = new Map();
 const pendingDeaths = [];
 
 // DIAGNOSTICO: una traza por tipo de zombi en el content log, para saber
-// que ids mueren y cuales no entran en el piloto. Se puede quitar cuando
-// el ragdoll este validado.
+// que ids mueren y cuales no entran en la lista de cadaveres. Se puede quitar
+// cuando el ragdoll este validado.
 const reportedTypes = new Set();
 
 function trace(typeId, message) {
@@ -433,10 +445,12 @@ function agePendingDeaths() {
 
 // Repasa el mundo en busca de cadaveres que el script no tenga fichados (por
 // si el motor no dispara entitySpawn cuando transforma una entidad). Solo
-// mira las dimensiones donde hay alguna muerte pendiente.
+// mira las dimensiones donde hay alguna muerte pendiente y solo busca los
+// tipos de cadaver que hay pendientes (no los 15 del mapa).
 function rescanCorpses() {
     if (pendingDeaths.length === 0) return;
     const dimensions = new Set(pendingDeaths.map((death) => death.dimensionId));
+    const corpseIds = new Set(pendingDeaths.map((death) => death.corpseId));
     for (const dimensionId of dimensions) {
         let dimension;
         try {
@@ -444,7 +458,7 @@ function rescanCorpses() {
         } catch {
             continue;
         }
-        for (const corpseId of CORPSE_IDS) {
+        for (const corpseId of corpseIds) {
             let entities;
             try {
                 entities = dimension.getEntities({ type: corpseId });
@@ -466,9 +480,9 @@ try {
             const corpseId = CORPSE_MAP.get(dead.typeId);
             if (!corpseId) {
                 // DIAGNOSTICO: avisa de los zombis que mueren sin estar en
-                // el piloto, para saber que ids hay que cubrir.
+                // la lista de cadaveres, para saber que ids hay que cubrir.
                 if (dead.typeId.startsWith("udaw:") || dead.typeId === "minecraft:zombie") {
-                    trace(dead.typeId, "muere pero no esta en el piloto de cadaveres");
+                    trace(dead.typeId, "muere pero no esta en la lista de cadaveres");
                 }
                 return;
             }

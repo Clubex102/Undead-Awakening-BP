@@ -36,8 +36,16 @@
                     "event": "udaw:start_mining"
                 }
                 }
-            }
-    },
+            },
+                  "udaw:corpse_transform": {
+                      "minecraft:transformation": {
+                          "into": "udaw:corpse_zombiewc",
+                          "delay": {
+                              "value": 0.05
+                          }
+                      }
+                  }
+              },
     "components": {
       "minecraft:health": {
         "value": 20,
@@ -204,8 +212,12 @@
       },
       "minecraft:experience_reward": {
         "on_death": "query.last_hit_by_player ? Math.Random(3,5) : 0"
-        }
-      },
+        },
+      "minecraft:on_death": {
+          "event": "udaw:become_corpse",
+          "target": "self"
+      }
+  },
       
        "events": {
             "udaw:start_mining": {
@@ -234,8 +246,15 @@
                     "udaw:mining_off_timer"
                 ]
                 }
-              }
+              },
+            "udaw:become_corpse": {
+                "add": {
+                    "component_groups": [
+                        "udaw:corpse_transform"
+                    ]
+                }
             }
+        }
         }
     }
 

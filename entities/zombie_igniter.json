@@ -60,6 +60,14 @@
                         "event": "udaw:stop_retaliation"
                     }
                 }
+            },
+            "udaw:corpse_transform": {
+                "minecraft:transformation": {
+                    "into": "udaw:corpse_zombie_igniter",
+                    "delay": {
+                        "value": 0.05
+                    }
+                }
             }
         },
 
@@ -182,6 +190,10 @@
             "minecraft:on_hurt": {
                 "event": "udaw:retaliate",
                 "target": "self"
+            },
+            "minecraft:on_death": {
+                "event": "udaw:become_corpse",
+                "target": "self"
             }
         },
         
@@ -207,6 +219,13 @@
                     "component_groups": [
                         "udaw:retaliation_melee",
                         "udaw:start_retaliation_timer"
+                    ]
+                }
+            },
+            "udaw:become_corpse": {
+                "add": {
+                    "component_groups": [
+                        "udaw:corpse_transform"
                     ]
                 }
             }

@@ -26,6 +26,14 @@
                 "minecraft:is_charged": {
 
                 }
+            },
+            "udaw:corpse_transform": {
+                "minecraft:transformation": {
+                    "into": "udaw:corpse_zombie_fisher",
+                    "delay": {
+                        "value": 0.05
+                    }
+                }
             }
         },
 
@@ -191,13 +199,24 @@
             "minecraft:experience_reward": {
                 "on_death": "query.last_hit_by_player ? Math.Random(3,5) : 0"
             },
-            "minecraft:can_join_raid": {}
+            "minecraft:can_join_raid": {},
+            "minecraft:on_death": {
+                "event": "udaw:become_corpse",
+                "target": "self"
+            }
         },
         "events": {
             "minecraft:entity_spawned": {
                 "add": {
                     "component_groups": [
                         "udaw:fisher_ranged"
+                    ]
+                }
+            },
+            "udaw:become_corpse": {
+                "add": {
+                    "component_groups": [
+                        "udaw:corpse_transform"
                     ]
                 }
             }

@@ -4,9 +4,11 @@ Todas las versiones relevantes de Undead Awakening.
 
 ## [4.6.0] - 2026-12-12
 
-### Ragdoll de muerte (piloto)
-- Nuevo script `scripts/corpse.js`: al morir un zombi del piloto **se convierte en una entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin motor de física).
-- Piloto limitado a 3 zombis: `udaw:zombiecomun`, `udaw:zombie_cuirassier` y `udaw:zombierange`.
+### Ragdoll de muerte
+- Nuevo script `scripts/corpse.js`: al morir un zombi **se convierte en una entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin motor de física).
+- El ragdoll se aplica a **los 15 zombis** del pack (family `zombie`). Los 3 primeros (`udaw:zombiecomun`, `udaw:zombie_cuirassier` y `udaw:zombierange`) validaron el sistema y los 12 restantes se han añadido después:
+  - `udaw:zombieminer`, `udaw:zombie_lance`, `udaw:zombie_igniter`, `udaw:zombie_shovel`, `udaw:zombiewc`, `udaw:zombie_fisher`, `udaw:zombie_boarder`, `udaw:plzombie`, `udaw:pillagerzombie`, `udaw:vindicatorzombie`, `udaw:evocatorzombie` y `udaw:zombietnt`.
+  - Quedan fuera a propósito `udaw:zombie_villager_v2` (no es de la family `zombie` y su evento `villager_converted` lo transforma en aldeano: un cadáver rompería esa mecánica) y cualquier otra mob del pack.
 - **El zombi se transforma en el cadáver en el sitio** (`minecraft:on_death` + `minecraft:transformation`), igual que el aldeano que se convierte en aldeano zombi. Al sustituir la entidad durante la fase de "dying" se cancelan la caída vanilla de 90 grados y el humo de la muerte.
   - La muerte sigue siendo real: el motor da el **loot y la XP exactamente igual** que antes.
   - Si el motor no llegara a aplicar la transformación, el script crea el cadáver a mano tras unas décimas (reserva).
@@ -18,17 +20,18 @@ Todas las versiones relevantes de Undead Awakening.
   - La velocidad normalizada usa **0.3 bloques/tick** como referencia (antes 0.6): con 0.6 un empujón normal solo daba la mitad de la respuesta de las capas físicas.
   - La dirección del empujón se conserva al frenar el cadáver, para que las extremidades se relajen en la orientación correcta.
 - La pose en la que queda el cadáver **varía aleatoriamente en cada muerte** (`udaw:corpse_tilt`): cada uno se tumba en un punto ligeramente distinto.
-- **9 variantes de caída** elegidas al azar en cada muerte (`udaw:corpse_variant`, 1..9): de espaldas, de frente, de lado izquierdo/derecho, de espaldas con giro, enrollado hacia delante, apoyado de lado y caída de bruces lenta. El Resource Pack elige la animación con un *animation controller*; si la property no llegara, se usa `fall_back`.
+- **9 variantes de caída** elegidas al azar en cada muerte (`udaw:corpse_variant`, 1..9): de espaldas, de frente, de lado izquierdo/derecho, de espaldas con giro, enrollado hacia delante, apoyado de lado y caída de bruces lenta. El Resource Pack elige la animación con entradas condicionales en `scripts.animate` según la property; si la property no llegara, se usa `fall_back`.
 - Los cadáveres no se pueden dañar y se autodestruyen a los **15 segundos** (`minecraft:timer`).
 - Límite de **16 cadáveres vivos** simultáneos para que una oleada no llene el mundo de cuerpos.
 - **El loot y la XP no cambian**: la entity cadáver es puramente visual.
-- Nuevas entities: `entities/corpse_zombiecomun.json`, `entities/corpse_zombie_cuirassier.json`, `entities/corpse_zombierange.json`.
+- Nuevas entities: `entities/corpse_zombiecomun.json`, `entities/corpse_zombie_cuirassier.json`, `entities/corpse_zombierange.json`, `entities/corpse_zombieminer.json`, `entities/corpse_zombie_lance.json`, `entities/corpse_zombie_igniter.json`, `entities/corpse_zombie_shovel.json`, `entities/corpse_zombiewc.json`, `entities/corpse_zombie_fisher.json`, `entities/corpse_zombie_boarder.json`, `entities/corpse_plzombie.json`, `entities/corpse_pillagerzombie.json`, `entities/corpse_vindicatorzombie.json`, `entities/corpse_evocatorzombie.json` y `entities/corpse_zombietnt.json`.
 
 ### Mantenimiento
 - Versión de los manifiestos actualizada a `4.6.0` (Behavior Pack y Resource Pack).
 - **Corrección del cadaver congelado**: el impulso de la muerte se aplicaba al corpse, pero su velocidad no se guardaba en el estado del bucle, así que el script frenaba el cadáver en el primer tick (`clearVelocity()`), que además borraba la velocidad vertical: el corpse se quedaba clavado en el sitio y no caía por gravedad. Ahora la velocidad de la muerte se guarda y el frenado solo afecta a la componente horizontal.
 - El cadaver recibe `minecraft:movement` (0.1) para que el motor le aplique rozamiento al suelo, igual que a los cubos: al empujarlo se frena solo.
 - Nuevo diagnóstico en el content log: tres muestras de velocidad por cadaver (`tick`, `vel`, `vy`, `alt`).
+- El reescaneo de cadáveres ya no recorre los 15 tipos de corpse en cada pasada: solo busca los tipos que hay en muertes pendientes.
 
 ## [4.5.0] - 2026-12-12
 
