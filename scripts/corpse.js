@@ -28,9 +28,14 @@
 //   4. Si la transformacion no llegara a aplicarse (por si el motor
 //      rechazara el componente), crea el cadaver a mano tras unas decimas.
 //
-// El cadaver se autodestruye a los 5 segundos via minecraft:timer (no depende
-// de que el script siga vivo). Limite de 8 cadaveres vivos para que una
+// El cadaver se autodestruye a los 15 segundos via minecraft:timer (no depende
+// de que el script siga vivo). Limite de 16 cadaveres vivos para que una
 // oleada no llene el mundo de cuerpos.
+//
+// El cadaver sale siempre con un impulso: si el zombi murria con velocidad
+// (el empujon del arma) se respeta su direccion, y si el motor ya la ha
+// reiniciado a 0 se usa el impulso base hacia atras (como un zombi que
+// recibe un disparo de frente).
 
 import { world, system } from "@minecraft/server";
 
@@ -41,7 +46,7 @@ const CORPSE_MAP = new Map([
 ]);
 const CORPSE_IDS = new Set(CORPSE_MAP.values());
 
-const MAX_CORPSES = 8;
+const MAX_CORPSES = 16;
 const GROUND_SCAN = 8;
 // Ticks que se espera a que aparezca el cadaver antes de crearlo a mano.
 // tiene que ser mayor que el tiempo que tarda la transformacion, para que
@@ -57,7 +62,13 @@ const SLIDE_TICKS = 30;
 // Rozamiento por tick: la velocidad se multiplica por este valor cada tick.
 const SLIDE_DAMPING = 0.82;
 // Velocidad maxima del cadaver en bloques por tick (limite de seguridad).
-const MAX_SLIDE_SPEED = 0.6;
+const MAX_SLIDE_SPEED = 0.8;
+// Impulso base del cadaver: sale disparado SIEMPRE, aunque el zombi
+// morriera parado (el motor reinicia su velocidad al entrar en "dying", asi
+// que no se puede depender solo del empujon del arma). 0.35 bloques/tick
+// son ~7 bloques/s: reacciona de inmediato y recorre casi 2 bloques antes
+// de frenarse.
+const BASE_IMPULSE = 0.35;
 // Velocidad a la que el "flap" (la inclinacion del torso y el arrastre de
 // las extremidades) llega a 1. Con 0.3 un empujon normal ya da la respuesta
 // completa; con 0.6 los conservatism se quedaban en la mitad.
@@ -283,7 +294,7 @@ function applyDeathImpulse(corpse, death, state) {
     }
     trace(
         corpse.typeId,
-        `cadaver creado empuje ${Math.hypot(death.vx, death.vz).toFixed(2)} dir ${death.dir}`
+        `cadaver creado empuje ${Math.hypot(death.vx, death.vz).toFixed(2)} dir ${death.dir} (muerte vel ${(death.pushSpeed ?? 0).toFixed(2)})`
     );
 }
 
@@ -463,22 +474,18 @@ try {
             }
 
             // Velocidad del zombi al morir: incluye el empujon del arma.
-            let vx = 0;
-            let vz = 0;
+            // OJO: al entrar en estado "dying" el motor suele reiniciar esta
+            // velocidad a 0, asi que no se puede depender solo de ella.
+            let pushX = 0;
+            let pushZ = 0;
             try {
                 const velocity = dead.getVelocity();
-                vx = velocity.x;
-                vz = velocity.z;
+                pushX = velocity.x;
+                pushZ = velocity.z;
             } catch {
-                // sin velocidad, el cadaver se queda donde cayo
+                // sin velocidad, el cadaver sale con el impulso base
             }
-            let speed = Math.hypot(vx, vz);
-            if (speed > MAX_SLIDE_SPEED) {
-                const scale = MAX_SLIDE_SPEED / speed;
-                vx *= scale;
-                vz *= scale;
-                speed = MAX_SLIDE_SPEED;
-            }
+            const pushSpeed = Math.hypot(pushX, pushZ);
 
             // Orientacion que tenia el zombi al morir.
             let yaw = 0;
@@ -487,15 +494,35 @@ try {
             } catch {
                 // sin rotacion disponible, el cadaver queda orientado al norte
             }
+            const radians = (yaw * Math.PI) / 180;
+            // Vector "hacia delante" del zombi (yaw 0 = mirando al sur, +Z).
+            const forwardX = -Math.sin(radians);
+            const forwardZ = Math.cos(radians);
 
-            // Direccion del empujon respecto a la orientacion del zombi:
-            // +1 si lo empujaron hacia delante, -1 si lo empujaron hacia atras.
-            let dir = 0;
-            if (speed > MIN_PUSH_SPEED) {
-                const radians = (yaw * Math.PI) / 180;
-                const forwardX = -Math.sin(radians);
-                const forwardZ = Math.cos(radians);
-                dir = vx * forwardX + vz * forwardZ >= 0 ? 1 : -1;
+            // Impulso con el que sale el cadaver.
+            //
+            // - Si hay empujon real, manda su direccion y su magnitud, pero
+            //   nunca menos que el impulso base: asi el corpse siempre
+            //   reacciona de forma noticeable.
+            // - Si no hay empujon (el motor lo reinicio al morir), el cadaver
+            //   sale disparado hacia atras, que es como cae un zombi al
+            //   recibir un disparo de frente.
+            let vx;
+            let vz;
+            let dir;
+            if (pushSpeed > MIN_PUSH_SPEED) {
+                const magnitude = Math.min(
+                    Math.max(pushSpeed, BASE_IMPULSE),
+                    MAX_SLIDE_SPEED
+                );
+                vx = (pushX / pushSpeed) * magnitude;
+                vz = (pushZ / pushSpeed) * magnitude;
+                // +1 si lo empujaron hacia delante, -1 si hacia atras.
+                dir = pushX * forwardX + pushZ * forwardZ >= 0 ? 1 : -1;
+            } else {
+                vx = -forwardX * BASE_IMPULSE;
+                vz = -forwardZ * BASE_IMPULSE;
+                dir = -1;
             }
 
             let location;
@@ -513,6 +540,7 @@ try {
                 vz,
                 dir,
                 yaw,
+                pushSpeed,
                 x: location.x,
                 y: location.y,
                 z: location.z,

@@ -80,7 +80,7 @@
             "minecraft:pushable_by_entity": {},
             "minecraft:pushable_by_block": {},
             "minecraft:timer": {
-                "time": 5.0,
+                "time": 15.0,
                 "looping": false,
                 "time_down_event": {
                     "event": "udaw:despawn",
