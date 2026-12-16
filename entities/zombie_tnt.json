@@ -36,6 +36,29 @@
                         "value": 0.05
                     }
                 }
+            },
+            "udaw:hunt_mobs": {
+                "minecraft:behavior.nearest_attackable_target": {
+                    "priority": 2,
+                    "reselect_targets": true,
+                    "must_see": false,
+                    "must_see_forget_duration": 5,
+                    "within_radius": 24,
+                    "entity_types": [
+                        {
+                            "filters": {
+                                "any_of": [
+                                    { "test": "is_family", "subject": "other", "value": "villager" },
+                                    { "test": "is_family", "subject": "other", "value": "illager" },
+                                    { "test": "is_family", "subject": "other", "value": "snowgolem" },
+                                    { "test": "is_family", "subject": "other", "value": "irongolem" },
+                                    { "test": "is_family", "subject": "other", "value": "witch" }
+                                ]
+                            },
+                            "max_dist": 24
+                        }
+                    ]
+                }
             }
         },
         "components": {
@@ -101,38 +124,19 @@
                 "priority": 3
             },
             "minecraft:behavior.nearest_attackable_target": {
-                "priority": 2,
+                "priority": 0,
                 "must_see": false,
-                "must_see_forget_duration": 30,
-                "reselect_targets": false,
-                "within_radius": 120,
+                "must_see_forget_duration": 5,
+                "reselect_targets": true,
+                "within_radius": 64,
                 "entity_types": [
                     {
                         "filters": {
-                            "any_of": [
-                                {
-                                    "test": "is_family",
-                                    "value": "player",
-                                    "subject": "other"
-                                },
-                                {
-                                    "test": "is_family",
-                                    "value": "villager",
-                                    "subject": "other"
-                                },
-                                {
-                                    "test": "is_family",
-                                    "value": "illager",
-                                    "subject": "other"
-                                },
-                                {
-                                    "test": "is_family",
-                                    "value": "irongolem",
-                                    "subject": "other"
-                                }
-                            ]
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "player"
                         },
-                        "max_dist": 200
+                        "max_dist": 64
                     }
                 ]
             },
@@ -196,9 +200,6 @@
             "minecraft:loot": {
                 "table": "loot_tables/entities/zombie_tnt.json"
             },
-            "minecraft:experience_reward": {
-                "on_death": "query.last_hit_by_player ? Math.Random(3,5) : 1"
-            },
             "minecraft:can_join_raid": {},
             "minecraft:on_death": {
                 "event": "udaw:become_corpse",
@@ -243,6 +244,13 @@
                 "add": {
                     "component_groups": [
                         "udaw:corpse_transform"
+                    ]
+                }
+            },
+            "minecraft:entity_spawned": {
+                "add": {
+                    "component_groups": [
+                        "udaw:hunt_mobs"
                     ]
                 }
             }

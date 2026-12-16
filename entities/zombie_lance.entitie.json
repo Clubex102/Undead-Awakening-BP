@@ -42,6 +42,29 @@
                         "value": 0.05
                     }
                 }
+            },
+            "udaw:hunt_mobs": {
+                "minecraft:behavior.nearest_attackable_target": {
+                    "priority": 2,
+                    "reselect_targets": true,
+                    "must_see": false,
+                    "must_see_forget_duration": 5,
+                    "within_radius": 24,
+                    "entity_types": [
+                        {
+                            "filters": {
+                                "any_of": [
+                                    { "test": "is_family", "subject": "other", "value": "villager" },
+                                    { "test": "is_family", "subject": "other", "value": "illager" },
+                                    { "test": "is_family", "subject": "other", "value": "snowgolem" },
+                                    { "test": "is_family", "subject": "other", "value": "irongolem" },
+                                    { "test": "is_family", "subject": "other", "value": "witch" }
+                                ]
+                            },
+                            "max_dist": 24
+                        }
+                    ]
+                }
             }
         },
         "components": {
@@ -131,10 +154,6 @@
                 "can_walk_in_lava": false,
                 "is_amphibious": false
             },
-            "minecraft:experience_reward": {
-                "on_death": "query.last_hit_by_player ? Math.random(3,5) : 0"
-                
-            },
             "minecraft:type_family": {
                 "family": [
                     "monster",
@@ -159,12 +178,13 @@
                 "priority": 1
             },
             "minecraft:behavior.nearest_attackable_target": {
+                "priority": 0,
                 "attack_owner": false,
                 "must_reach": false,
                 "must_see": false,
-                "must_see_forget_duration": 100,
+                "must_see_forget_duration": 5,
                 "persist_time": 100,
-                "reselect_targets": false,
+                "reselect_targets": true,
                 "scan_interval": 10,
                 "set_persistent": true,
                 "target_invisible_multiplier": 0.7,
@@ -176,44 +196,11 @@
                             "test": "is_family",
                             "subject": "other",
                             "value": "player"
-                        }
-
-                    },
-                    {
-                        "filters": {
-                            "test": "is_family",
-                            "subject": "other",
-                            "value": "villager"
-                        }
-                    },
-                    {
-                        "filters": {
-                            "test": "is_family",
-                            "subject": "other",
-                            "value": "irongolem"
-                        }
-                    }, {
-                        "filters": {
-                            "test": "is_family",
-                            "subject": "other",
-                            "value": "snowgolem"
-                        }
-                    }, {
-                        "filters": {
-                            "test": "is_family",
-                            "subject": "other",
-                            "value": "witch"
-                        }
-                    },
-                    {
-                        "filters": {
-                            "test": "is_family",
-                            "subject": "other",
-                            "value": "illager"
-                        }
+                        },
+                        "max_dist": 64
                     }
                 ],
-                "within_radius": 120
+                "within_radius": 64
             },
             "minecraft:on_death": {
                 "event": "udaw:become_corpse",
@@ -290,6 +277,13 @@
                 "add": {
                     "component_groups": [
                         "udaw:corpse_transform"
+                    ]
+                }
+            },
+            "minecraft:entity_spawned": {
+                "add": {
+                    "component_groups": [
+                        "udaw:hunt_mobs"
                     ]
                 }
             }

@@ -4,6 +4,33 @@ Todas las versiones relevantes de Undead Awakening.
 
 ## [4.6.0] - 2026-12-12
 
+### Sonidos: los zombis vuelven a hablar
+- **Los 35 bancos `.fsb` del Resource Pack se convierten a `.ogg` (Vorbis)**. Bedrock solo reproduce ficheros `.ogg`, y `sound_definitions.json` apuntaba a rutas sin extension (`sounds/mob/zombie/say1`) que solo existian como `.fsb`: el motor nunca encontraba el audio y **no se oia ni un grunido ni el golpe de los zombis**. El cambio es del Resource Pack (commit propio, pusheado antes que este).
+- **Dos zombis mudos**: `udaw:zombie_fisher` y `udaw:zombie_boarder` no tenian `minecraft:ambient_sound_interval` en su entidad ni entrada en `entity_sounds.json`. Ahora los dos tienen voz.
+- El sonido de cura (`udaw.zombie.remedy`) se reproduce cuando comer **baja de verdad** la infeccion: antes el audio estaba en el pack pero no se cableo nunca.
+
+### Horda: el jugador es el blanco y la horda llega de lejos
+- **El fallo de raiz: `entity.target` NO existe en la API 2.4.0.** El script asignaba el blanco con `entity.target = jugador`, pero en `@minecraft/server` 2.4.0 `Entity` no declara ninguna propiedad `target`: la asignacion solo creaba un campo JS inerte y **la horda no alertaba a nadie**. A eso se sumaba `reselect_targets: false`, que dejaba cada zombi clavado en su primer objetivo (el aldeano que se cruzaba por el camino) - de ahi que solo una parte de la manada se diera la vuelta.
+- El blanco lo pone ahora **la IA nativa**, con dos comportamientos en los 15 zombis:
+  - `minecraft:behavior.nearest_attackable_target` **prioridad 0, solo jugadores**: radio **64**, `must_see: false` (detectan al jugador aunque no lo vean) y `reselect_targets: true` (se replantean el blanco). **Si hay un jugador en rango, el zombi va a por el aunque tenga un aldeano al lado.**
+  - `minecraft:behavior.nearest_attackable_target` **prioridad 2**, en el grupo nuevo `udaw:hunt_mobs` (aldeanos, golems de hielo, de hierro, brujas y saqueadores; radio 24): solo entra si **no hay ningun jugador** en rango. El grupo se activa con `minecraft:entity_spawned`.
+  - `minecraft:behavior.hurt_by_target` (prioridad 1) sigue siendo la replica.
+- **La onda de alerta pasa de 32 a 64 bloques** (8 bandas de 8, 4 s de viaje) y el radio del director sube de 40 a 64: la horda tarda mas en llegar, pero llega entera.
+- El script ya no intenta forzar objetivos (no existia la propiedad): **marca** a los zombis que alcanza la ola y a los que rodean al foco, **girandolos hacia el jugador** (`Entity.lookAt`) y dandoles **prisa (speed I durante 20 s)**. Asi se ve la mente colectiva: la manada entera se vuelve a la vez y viene de lejos.
+- El director elige como **foco al jugador mas amenazado** (el que tiene mas zombis encima), no al que ya tenia un zombi clavado.
+- El script queda mas barato: se eliminan las escrituras de objetivo que no hacian nada, las consultas siguen siendo siempre espaciales y hay un presupuesto de 48 escrituras por tick.
+
+### XP al morir
+- **Los zombis no daban XP**: al morir se transforman en cadaver (`minecraft:on_death` -> `udaw:become_corpse` -> `minecraft:transformation`) y en ese camino el motor reparte el **loot pero no la experiencia**.
+- Nuevo script `scripts/experience.js`: cuando muere un zombi del pack, la XP va **directa al jugador que lo mato** (3-5 al azar, 5 fijos para el coracero). Se cuenta tanto el daño directo como el de proyectil.
+- Se quita `minecraft:experience_reward` de los 15 zombis para que no haya **doble XP** (el motor podria concederla ademas de la del script).
+
+### Infeccion: reglas nuevas
+- **Puntos por golpe** (todos suben 2): el comun y los de su categoria (minero, pala, wc, igniter, fisher, boarder, tnt y los vanilla) dan **3**; los especializados (arquero, lanza, plaga, pillager, vindicador, evocador) dan **4**; el **coracero da 5**.
+- **Romper bloques** quita **1 punto** con un 20 % de probabilidad (antes quitaba 4).
+- **Poner bloques ya no penaliza**: se elimina la regla de -1 punto con 50 % de probabilidad.
+- **Agacharse ya no penaliza**: se elimina la regla de -2 puntos con 20 % de probabilidad.
+
 ### Ragdoll de muerte
 - Nuevo script `scripts/corpse.js`: al morir un zombi **se convierte en una entity cadáver** que reproduce una animación de colapso (ragdoll simulado, sin motor de física).
 - El ragdoll se aplica a **los 15 zombis** del pack (family `zombie`). Los 3 primeros (`udaw:zombiecomun`, `udaw:zombie_cuirassier` y `udaw:zombierange`) validaron el sistema y los 12 restantes se han añadido después:

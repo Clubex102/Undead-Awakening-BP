@@ -1,4 +1,4 @@
-import { world, system, InputButton, ButtonState } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 import { t } from "./i18n.js";
 import { isZombie, resolveAttacker } from "./globalVar/zombies.js";
 
@@ -8,6 +8,8 @@ import { isZombie, resolveAttacker } from "./globalVar/zombies.js";
 //  Reglas:
 //    · TODOS los zombis infectan el 100 % de las veces (antes la mitad).
 //    · Cada golpe da puntos según el tipo de zombi (el más peligroso da más).
+//    · Romper bloques quita 1 punto con un 20 % de probabilidad. Ni poner
+//      bloques ni agacharse penalizan: esas reglas se eliminaron.
 //    · La infección sube sola con el tiempo, más rápido de noche, en el
 //      Nether y con zombis cerca.
 //    · Se puede salir de la infección comiendo (ver handleFood).
@@ -138,16 +140,19 @@ function bar(v){
 // (scripts/globalVar/zombies.js): los 15 del pack + los dos de vanilla.
 
 // Puntos por golpe: golpear a lo mas peligroso vale mas.
+// El comun y los de su categoria (minero, pala, wc, igniter, fisher,
+// boarder, tnt y los vanilla) dan 3; los mas especializados dan 4; el
+// coracero, el mas peligroso, da 5.
 const HIT_POINTS = new Map([
-    ["udaw:zombie_cuirassier", 3],   // coracero
-    ["udaw:zombierange", 2],         // arquero
-    ["udaw:zombie_lance", 2],        // lanza
-    ["udaw:plzombie", 2],            // plaga
-    ["udaw:pillagerzombie", 2],      // pillager
-    ["udaw:vindicatorzombie", 2],    // vindicador
-    ["udaw:evocatorzombie", 2]       // evocador
+    ["udaw:zombie_cuirassier", 5],   // coracero
+    ["udaw:zombierange", 4],         // arquero
+    ["udaw:zombie_lance", 4],        // lanza
+    ["udaw:plzombie", 4],            // plaga
+    ["udaw:pillagerzombie", 4],      // pillager
+    ["udaw:vindicatorzombie", 4],    // vindicador
+    ["udaw:evocatorzombie", 4]       // evocador
 ]);
-const DEFAULT_HIT_POINTS = 1;        // comun, minero, pala, wc, igniter, fisher, boarder, tnt, vanilla
+const DEFAULT_HIT_POINTS = 3;        // comun, minero, pala, wc, igniter, fisher, boarder, tnt, vanilla
 
 function isInfectious(entity){
     return isZombie(entity);
@@ -297,7 +302,13 @@ function handleFood(p,id){
     else if(id==="minecraft:golden_carrot") d=-20;
     else if(id==="minecraft:rotten_flesh") d=5;
     else d=-3;
-    const nxt=setInf(p,getInf(p)+d);
+    const before=getInf(p);
+    const nxt=setInf(p,before+d);
+    // Sonido de cura (Resource Pack: udaw.zombie.remedy): solo cuando la
+    // infeccion baja de verdad, no cuando el jugador ya estaba limpio.
+    if(d<0 && before>0){
+        try{ p.dimension.playSound("udaw.zombie.remedy", p.location, {volume:0.9, pitch:1.0}); }catch(_){}
+    }
     console.warn("[infection] food "+id+" "+d+" -> "+nxt);
 }
 try{
@@ -323,38 +334,17 @@ try{
     console.warn("[infection] food ok");
 }catch(e){ console.warn("[infection] food fail "+e); }
 
+    // Romper bloques: solo 1 punto y con un 20 % de probabilidad.
+    // Poner bloques y agacharse ya NO penalizan (reglas eliminadas).
     try{
         world.afterEvents.playerBreakBlock.subscribe(ev=>{
             const p=ev.player;
             if(!p || Math.random()>=0.2) return;
-            const nxt=setInf(p,getInf(p)-4);
-            console.warn("[infection] break -4 -> "+nxt);
+            const nxt=setInf(p,getInf(p)-1);
+            console.warn("[infection] break -1 -> "+nxt);
         });
         console.warn("[infection] break ok");
     }catch(e){ console.warn("[infection] break fail "+e); }
-
-    try{
-        world.afterEvents.playerButtonInput.subscribe(ev=>{
-            if(ev.button!==InputButton.Sneak || ev.newButtonState!==ButtonState.Pressed) return;
-            const p=ev.player;
-            if(!p || Math.random()>=0.2) return;
-            const nxt=setInf(p,getInf(p)-2);
-            console.warn("[infection] sneak -2 -> "+nxt);
-        });
-        console.warn("[infection] sneak ok");
-    }catch(e){ console.warn("[infection] sneak fail "+e); }
-
-try{
-    world.afterEvents.playerPlaceBlock.subscribe(ev=>{
-        const p=ev.player;
-        if(!p) return;
-        if(Math.random()<0.5){
-            const nxt=setInf(p,getInf(p)-1);
-            console.warn("[infection] place -1 -> "+nxt);
-        }
-    });
-    console.warn("[infection] place ok");
-}catch(e){ console.warn("[infection] place fail "+e); }
 
 try{
     system.afterEvents.scriptEventReceive.subscribe(ev=>{
