@@ -60,7 +60,7 @@ function findBoardPrey(zombie) {
         if (!BOARD_PREY.has(e.typeId) && !isIllagerFamily(e)) continue;
         if (e.typeId === "minecraft:player") {
             try {
-                if (!e.matches({ excludeGameModes: [GameMode.creative, GameMode.spectator] })) continue;
+                if (!e.matches({ excludeGameModes: [GameMode.Creative, GameMode.Spectator] })) continue;
             } catch (_) { continue; }
         }
         const dx = e.location.x - zombie.location.x;

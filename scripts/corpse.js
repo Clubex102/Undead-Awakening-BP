@@ -66,7 +66,14 @@ const GROUND_SCAN = 8;
 const FALLBACK_TICKS = 15;
 // Cada cuanto se repasa el mundo en busca de cadaveres que el script no
 // haya visto (por si el motor no dispara entitySpawn al transformar).
-const RESCAN_TICKS = 5;
+//
+// ANTES: se recorria TODA la dimension cada 5 ticks, y una vez por cada
+// tipo de cadaver pendiente: en una oleada de 15 zombis eso eran hasta 30
+// barridos completos de la dimension por segundo.
+// AHORA: una busqueda espacial (radio corto) alrededor de cada muerte
+// pendiente, y cada 10 ticks.
+const RESCAN_TICKS = 10;
+const RESCAN_RADIUS = 4;
 
 // --- fisicas del cadaver -------------------------------------------------
 // Duracion del deslizamiento (30 ticks = 1.5 s).
@@ -261,6 +268,13 @@ function setupCorpse(corpse, death) {
         location = { x: 0, y: 0, z: 0 };
     }
 
+    let yaw = 0;
+    try {
+        yaw = corpse.getRotation().y;
+    } catch {
+        yaw = 0;
+    }
+
     activeCorpses.set(corpse, {
         ticks: 0,
         dir: death ? death.dir : 0,
@@ -274,7 +288,14 @@ function setupCorpse(corpse, death) {
         stuckTicks: 0,
         lastX: location.x,
         lastZ: location.z,
+        // La orientacion se lleva aqui para no tener que leerla del motor en
+        // cada tick: el giro del cadaver es acumulativo.
+        yaw: death ? death.yaw : yaw,
     });
+
+    // La direccion del empujon NO cambia nunca: se escribe una sola vez
+    // (antes se reescribia en cada tick del bucle de fisicas).
+    setProperty(corpse, PROP_DIR, death ? death.dir : 0);
 
     if (death) {
         applyDeathImpulse(corpse, death, activeCorpses.get(corpse));
@@ -303,7 +324,9 @@ function applyDeathImpulse(corpse, death, state) {
         state.vx = death.vx;
         state.vz = death.vz;
         state.dir = death.dir;
+        state.yaw = death.yaw;
     }
+    setProperty(corpse, PROP_DIR, death.dir);
     trace(
         corpse.typeId,
         `cadaver creado empuje ${Math.hypot(death.vx, death.vz).toFixed(2)} dir ${death.dir} (muerte vel ${(death.pushSpeed ?? 0).toFixed(2)})`
@@ -409,15 +432,14 @@ function updateCorpses() {
         // balancean (es lo que lee la capa animation.corpse.rotate).
         const ratio = Math.min(1, desired / FLAP_REFERENCE);
         const spin = state.spin * (SPIN_MIN_DEG + (SPIN_MAX_DEG - SPIN_MIN_DEG) * ratio);
+        state.yaw += spin;
         try {
-            const yaw = corpse.getRotation().y;
-            corpse.setRotation({ x: 0, y: yaw + spin });
+            corpse.setRotation({ x: 0, y: state.yaw });
         } catch {
             // orientacion opcional
         }
 
         setProperty(corpse, PROP_FLAP, ratio);
-        setProperty(corpse, PROP_DIR, state.dir);
         setProperty(corpse, PROP_YAW_SPEED, spin * TICKS_PER_SECOND);
     }
 }
@@ -433,7 +455,10 @@ function agePendingDeaths() {
         pendingDeaths.splice(i, 1);
         try {
             const dimension = world.getDimension(death.dimensionId);
-            const location = groundLocation(dimension, death.location);
+            // OJO: la muerte guarda la posicion en x/y/z sueltos, no en un
+            // objeto "location" (por eso el cadaver de reserva nunca se
+            // creaba: se pasaba undefined al spawn).
+            const location = groundLocation(dimension, { x: death.x, y: death.y, z: death.z });
             const corpse = dimension.spawnEntity(death.corpseId, location);
             setupCorpse(corpse, death);
             trace(death.corpseId, "transformacion no aplicada: cadaver creado a mano");
@@ -447,27 +472,33 @@ function agePendingDeaths() {
 // si el motor no dispara entitySpawn cuando transforma una entidad). Solo
 // mira las dimensiones donde hay alguna muerte pendiente y solo busca los
 // tipos de cadaver que hay pendientes (no los 15 del mapa).
+//
+// La busqueda es ESPACIAL: alrededor del punto de la muerte, no en toda la
+// dimension. El cadaver aparece en el sitio donde cayo el zombi, asi que no
+// hace falta mas radio.
 function rescanCorpses() {
     if (pendingDeaths.length === 0) return;
-    const dimensions = new Set(pendingDeaths.map((death) => death.dimensionId));
-    const corpseIds = new Set(pendingDeaths.map((death) => death.corpseId));
-    for (const dimensionId of dimensions) {
+    for (let i = pendingDeaths.length - 1; i >= 0; i--) {
+        const death = pendingDeaths[i];
         let dimension;
         try {
-            dimension = world.getDimension(dimensionId);
+            dimension = world.getDimension(death.dimensionId);
         } catch {
             continue;
         }
-        for (const corpseId of corpseIds) {
-            let entities;
-            try {
-                entities = dimension.getEntities({ type: corpseId });
-            } catch {
-                continue;
-            }
-            for (const corpse of entities) {
-                if (!activeCorpses.has(corpse)) setupCorpse(corpse, null);
-            }
+        let entities;
+        try {
+            entities = dimension.getEntities({
+                type: death.corpseId,
+                location: { x: death.x, y: death.y, z: death.z },
+                maxDistance: RESCAN_RADIUS
+            });
+        } catch {
+            continue;
+        }
+        if (!entities) continue;
+        for (const corpse of entities) {
+            if (!activeCorpses.has(corpse)) setupCorpse(corpse, null);
         }
     }
 }

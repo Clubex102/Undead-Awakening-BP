@@ -68,11 +68,14 @@
                 "within_radius": 12,
                 "priority": 1
             },
+            "minecraft:behavior.hurt_by_target": {
+                "priority": 1
+            },
             "minecraft:behavior.nearest_attackable_target": {
                 "priority": 0,
                 "must_see": false,
                 "must_see_forget_duration": 30,
-                "reselect_targets": true,
+                "reselect_targets": false,
                 "within_radius": 80,
                 "entity_types": [
                     {

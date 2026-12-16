@@ -41,6 +41,27 @@ Todas las versiones relevantes de Undead Awakening.
 - **La infeccion nunca es una muerte**: los efectos se recalculan en cada cambio de valor, asi que al curarse (comida) el jugador se queda solo con los efectos de su nivel actual. El wither del tramo 100 es el unico con dano y se corta comiendo.
 - **Aviso sonoro al cambiar de tramo** (un solo sonido, sin mensajes en el chat) para que se note que el cuerpo ha cambiado.
 
+### Infeccion: ahora siempre pega, y sube sola
+- **Todos los zombis infectan el 100 % de las veces**: antes cada golpe tenia un 50 % de probabilidad de contagiar, asi que la mitad de los golpes no contaba.
+- **Cada golpe vale distinto segun el zombi**: +1 el comun, el minero, el *wc*, el de la pala, el igniter, el fisher, el boarder, el zombi TNT y el zombi de vanilla; +2 el arquero, el de lanza, el de plaga, el pillager, el vindicador y el evocador; +3 el **coracero**. Un zombi desconocido da +1.
+- **Ya no se "pierden" los proyectiles del pack**: antes solo se resolvia el dueño del proyectil si era `minecraft:arrow` o `minecraft:snowball`, asi que el disparo del coracero (`udaw:bullet`), la botella de aceite del igniter (`udaw:oil_bottle_v2`) y el anzuelo del fisher (`udaw:fish_hook`) **no infectaban**. Ahora se resuelve cualquier proyectil, sea del pack o de vanilla, y tambien las explosiones (el zombi TNT).
+- **La infeccion sube sola con el tiempo**: +1 cada 60 s de base; de noche y en el Nether, +1 cada 30 s; y con un zombi a 12 bloques o menos, +1 cada 20 s (gana siempre el ritmo mas rapido). Solo en supervivencia y aventura, y sin mandar ningun mensaje: el overlay y el sonido de tramo siguen siendo la unica señal.
+- **Catalogo unico de zombis** en `scripts/globalVar/zombies.js` (los 15 del pack + los dos de vanilla), compartido por la infeccion y la horda. Los hostiles que no son zombis (pillager, witch, skeleton, vex, ravager...) no infectan.
+
+### Mente colectiva de la horda
+- Nuevo script `scripts/horde.js`: los zombis ya no actuian como un enjambre de sonámbulos, sino como una manada con dos niveles de coordinacion.
+- **El grito (onda expansiva)**: cuando un zombi golpea a un jugador, o un jugador golpea a un zombi, se enciende una alerta que se expande **8 bloques cada 0,5 s hasta 32 bloques** (2 s en total). Cada zombi que la onda alcanza hereda ese objetivo: la manada entera se gira a la vez, en vez de activarse zombi a zombi.
+- **El foco (director)**: cada 0,5 s el script comprueba que zombis hay a menos de 40 bloques de cada jugador. El jugador **mas amenazado** (el que mas zombis tiene encima) es el foco, y los zombis sin blanco --o los que estaban acosando a un aldeano-- se reconvergen hacia el. La horda deja de repartirse entre varios objetivos.
+- **Capa de motor en los 15 zombis** (`reselect_targets: false` + `minecraft:behavior.hurt_by_target`): antes cada zombi reevaluaba su blanco cada instante dentro de un radio de 120 bloques y se le olvidaba al instante; ahora el objetivo se mantiene y, ademas, el zombi entra en venganza contra quien le golpeo.
+- **Coste controlado**: consultas siempre espaciales (`location` + `maxDistance`), nunca globales; un tope de **32 escrituras de objetivo por tick** compartidas entre la onda y el director; y el director duerme si no hay zombis cerca de ningun jugador. Con 100 zombis la horda se reordena sin congelar ningun frame.
+
+### Rendimiento y correcciones
+- **`corpse.js`**: el reescaneo de cadaveres ya no recorre **toda la dimension cada 5 ticks por cada tipo de cadaver** (en una oleada de 15 zombis eso eran hasta 30 barridos completos por segundo). Ahora es una busqueda espacial de radio 4 alrededor de cada muerte pendiente, y cada 10 ticks.
+- **`corpse.js`**: la direccion del empujon (`udaw:corpse_dir`) se escribe **una sola vez** en vez de en cada tick, y el giro se lleva en el estado del cadaver (no hace falta leer la orientacion del motor cada tick).
+- **`corpse.js`**: **arreglado el cadaver de reserva**: se pasaba `death.location`, que no existe (la muerte guarda la posicion en `x`/`y`/`z`), asi que el cadaver de respaldo nunca se creaba si el motor no aplicaba la transformacion. Ahora se construye la posicion correctamente y el cadaver sale con su impulso.
+- **`squad.js`**: el mundo entero se escaneaba **3 veces por segundo** en busca de squads. Ahora la busqueda es espacial alrededor de cada jugador (96 bloques) y solo queda un barrido global de seguridad cada 10 s. Sin jugadores cerca, el sistema no hace nada.
+- **`GameMode` en mayusculas**: `siege.js` y `abordador.js` usaban `GameMode.creative` / `GameMode.spectator` (minusculas), que en la API 2.x no existen: el filtro de modo de juego fallaba y los jugadores en creative o espectador no se filtraban bien. Corregido a `GameMode.Creative` / `GameMode.Spectator`.
+
 ### Mantenimiento
 - Versión de los manifiestos actualizada a `4.6.0` (Behavior Pack y Resource Pack).
 - **Corrección del cadaver congelado**: el impulso de la muerte se aplicaba al corpse, pero su velocidad no se guardaba en el estado del bucle, así que el script frenaba el cadáver en el primer tick (`clearVelocity()`), que además borraba la velocidad vertical: el corpse se quedaba clavado en el sitio y no caía por gravedad. Ahora la velocidad de la muerte se guarda y el frenado solo afecta a la componente horizontal.

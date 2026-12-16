@@ -1,6 +1,17 @@
 import { world, system, InputButton, ButtonState } from "@minecraft/server";
 import { t } from "./i18n.js";
-console.warn("[infection] entityHurt+Hit actionbar");
+import { isZombie, resolveAttacker } from "./globalVar/zombies.js";
+
+// ══════════════════════════════════════════════════════════════════════
+//  INFECCIÓN
+//
+//  Reglas:
+//    · TODOS los zombis infectan el 100 % de las veces (antes la mitad).
+//    · Cada golpe da puntos según el tipo de zombi (el más peligroso da más).
+//    · La infección sube sola con el tiempo, más rápido de noche, en el
+//      Nether y con zombis cerca.
+//    · Se puede salir de la infección comiendo (ver handleFood).
+// ══════════════════════════════════════════════════════════════════════
 
 const map = new Map();
 function getInf(p){
@@ -47,6 +58,7 @@ try {
         const player=ev.deadEntity;
         if(!player || player.typeId!=="minecraft:player") return;
         setInf(player,0);
+        periodicAcc.delete(player.id);
     });
 } catch (error) {
     console.warn(`[event] Could not subscribe to world.entityDie: ${error}`);
@@ -117,13 +129,54 @@ function bar(v){
     const f=Math.round(v/10);
     return t("udaw.infection.bar", "I".repeat(f)+"-".repeat(10-f), v);
 }
-function addInf(player, zid){
-    // 50/50: la mitad de los golpes no contagian. Si contagia, sube 1 (antes 2).
-    if(Math.random()<0.5) return getInf(player);
-    const nxt=setInf(player, getInf(player)+1);
+
+// ══════════════════════════════════════════════════════════════════════
+//  QUIÉN INFECTA Y CUÁNTO
+// ══════════════════════════════════════════════════════════════════════
+
+// Los zombis infecciosos viven en el catalogo compartido
+// (scripts/globalVar/zombies.js): los 15 del pack + los dos de vanilla.
+
+// Puntos por golpe: golpear a lo mas peligroso vale mas.
+const HIT_POINTS = new Map([
+    ["udaw:zombie_cuirassier", 3],   // coracero
+    ["udaw:zombierange", 2],         // arquero
+    ["udaw:zombie_lance", 2],        // lanza
+    ["udaw:plzombie", 2],            // plaga
+    ["udaw:pillagerzombie", 2],      // pillager
+    ["udaw:vindicatorzombie", 2],    // vindicador
+    ["udaw:evocatorzombie", 2]       // evocador
+]);
+const DEFAULT_HIT_POINTS = 1;        // comun, minero, pala, wc, igniter, fisher, boarder, tnt, vanilla
+
+function isInfectious(entity){
+    return isZombie(entity);
+}
+
+function hitPoints(entity){
+    return HIT_POINTS.get(entity.typeId) ?? DEFAULT_HIT_POINTS;
+}
+
+// Registro de trazas: como maximo una linea cada 10 ticks por jugador, para
+// no llenar el content log en una horda.
+const lastLog = new Map();
+function traceInfection(player, zid, nxt){
+    const now = system.currentTick;
+    const last = lastLog.get(player.id) ?? -999;
+    if(now - last < 10) return;
+    lastLog.set(player.id, now);
     console.warn("[infection] "+player.name+" "+zid+" -> "+nxt);
+}
+
+function addInf(player, points){
+    if(!player || !points) return getInf(player);
+    const nxt = setInf(player, getInf(player) + points);
     return nxt;
 }
+
+// ══════════════════════════════════════════════════════════════════════
+//  GOLPES
+// ══════════════════════════════════════════════════════════════════════
 
 // melee fiable
 try{
@@ -131,35 +184,112 @@ try{
         const hit=ev.hitEntity, dam=ev.damagingEntity;
         if(!hit || hit.typeId!=="minecraft:player") return;
         if(!dam) return;
-        const zid=dam.typeId;
-        if(zid.indexOf("zombie")===-1 && zid.indexOf("plzombie")===-1) return;
-        addInf(hit, zid);
+        if(!isInfectious(dam)) return;
+        const nxt=addInf(hit, hitPoints(dam));
+        traceInfection(hit, dam.typeId, nxt);
     });
     console.warn("[infection] hitEntity ok");
 }catch(e){ console.warn("[infection] hitEntity fail "+e); }
 
-// daño general + proyectiles
+// daño general + proyectiles + explosiones
 try{
     world.afterEvents.entityHurt.subscribe(ev=>{
         const hurt=ev.hurtEntity;
         if(!hurt || hurt.typeId!=="minecraft:player") return;
-        let src=ev.damageSource?.damagingEntity;
-        if(!src) return;
-        let zid=src.typeId;
-        if(zid==="minecraft:arrow" || zid==="minecraft:snowball"){
-            try{
-                const comp=src.getComponent("minecraft:projectile");
-                const own=comp&&comp.owner;
-                if(own) zid=own.typeId;
-            }catch(_){}
-        }
-        if(zid.indexOf("zombie")===-1) return;
-        // evitar doble conteo melee ya contado por hitEntity: solo contar proyectil aquí
-        if(ev.damageSource?.cause==="entityAttack") return;
-        addInf(hurt, zid);
+        const cause=ev.damageSource?.cause;
+        // el melee ya se cuenta en entityHitEntity: aqui solo lo demas
+        if(cause==="entityAttack") return;
+        const attacker=resolveAttacker(ev.damageSource);
+        if(!attacker || !isInfectious(attacker)) return;
+        const nxt=addInf(hurt, hitPoints(attacker));
+        traceInfection(hurt, attacker.typeId, nxt);
     });
     console.warn("[infection] hurt ok");
 }catch(e){ console.warn("[infection] hurt fail "+e); }
+
+// ══════════════════════════════════════════════════════════════════════
+//  INFECCIÓN PERIÓDICA (sube sola con el tiempo)
+// ══════════════════════════════════════════════════════════════════════
+
+// El temporizador corre cada 20 ticks (1 s) y cada jugador lleva su propio
+// acumulador: el ritmo se ajusta al acelerante que toque en ese momento.
+const PERIODIC_TICKS = 20;
+const BASE_PERIOD = 1200;      // +1 cada 60 s (base, Overworld de dia)
+const FAST_PERIOD = 600;       // +1 cada 30 s (de noche o en el Nether)
+const CLOSE_PERIOD = 400;      // +1 cada 20 s (con un zombi a <= 12 bloques)
+const CLOSE_RADIUS = 12;
+const NIGHT_START = 13000;
+const NIGHT_END = 23000;
+const periodicAcc = new Map();
+
+function dayTime(){
+    try{ return world.getTimeOfDay(); }catch(_){ return -1; }
+}
+function isNight(){
+    const t=dayTime();
+    return t>=NIGHT_START && t<NIGHT_END;
+}
+function isSurvivalLike(player){
+    let mode;
+    try{ mode=player.getGameMode(); }catch(_){ return true; }
+    if(mode===undefined || mode===null) return true;
+    const m=String(mode).toLowerCase();
+    return m==="survival" || m==="adventure";
+}
+function isDead(player){
+    try{
+        const health=player.getComponent("minecraft:health");
+        if(health && typeof health.currentValue==="number") return health.currentValue<=0;
+    }catch(_){}
+    return false;
+}
+function zombieCloseTo(player){
+    try{
+        const near=player.dimension.getEntities({
+            families:["zombie"],
+            location:player.location,
+            maxDistance:CLOSE_RADIUS
+        });
+        for(const e of near){
+            try{ if(e.isValid && isInfectious(e)) return true; }catch(_){}
+        }
+    }catch(_){}
+    return false;
+}
+
+function updatePeriodicInfection(){
+    let players;
+    try{ players=world.getAllPlayers(); }catch(_){ return; }
+    if(!players || players.length===0) return;
+    for(const player of players){
+        try{
+            if(!player.isValid) continue;
+            if(!isSurvivalLike(player)) continue;
+            if(isDead(player)) continue;
+            const cur=getInf(player);
+            if(cur>=100) continue;
+
+            let period=BASE_PERIOD;
+            // De noche o en el Nether: el doble de rapido.
+            if(isNight() || player.dimension.id==="nether") period=Math.min(period,FAST_PERIOD);
+            // Con un zombi cerca: el triple de rapido.
+            if(zombieCloseTo(player)) period=Math.min(period,CLOSE_PERIOD);
+
+            let acc=(periodicAcc.get(player.id) ?? 0) + PERIODIC_TICKS;
+            while(acc>=period){
+                acc-=period;
+                const nxt=addInf(player,1);
+                if(nxt>=100) console.warn("[infection] "+player.name+" infeccion completa por tiempo");
+            }
+            periodicAcc.set(player.id,acc);
+        }catch(_){}
+    }
+}
+system.runInterval(updatePeriodicInfection, PERIODIC_TICKS);
+
+// ══════════════════════════════════════════════════════════════════════
+//  CURAS (el jugador puede salir de la infeccion comiendo)
+// ══════════════════════════════════════════════════════════════════════
 
 function handleFood(p,id){
     let d=0;
@@ -173,7 +303,6 @@ function handleFood(p,id){
 try{
     world.afterEvents.itemCompleteUse.subscribe(ev=>{
         try{
-            console.warn("[infection] itemCompleteUse "+ev.itemStack?.typeId+" by "+ev.source?.name);
             const p=ev.source;
             if(!p || p.typeId!=="minecraft:player") return;
             const id=ev.itemStack?.typeId;
@@ -189,7 +318,6 @@ try{
                 try{ if(ev.itemStack.getComponent("minecraft:food")!==undefined) isFood=true; }catch(_){}
             }
             if(isFood) handleFood(p,id);
-            else console.warn("[infection] not food "+id);
         }catch(e){ console.warn("[infection] food handler err "+e); }
     });
     console.warn("[infection] food ok");

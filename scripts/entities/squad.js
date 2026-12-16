@@ -17,6 +17,12 @@ const SQUAD_RADIUS = 32;
 const SQUAD_KEEP_RADIUS = 48;
 const ENEMY_RADIUS = 48;
 const COMBAT_RADIUS = 32;
+// Radio de busqueda de squads alrededor de cada jugador. Una squad sin
+// jugadores cerca no hace nada, asi que no hace falta escudriñar el mundo.
+const SQUAD_SCAN_RADIUS = 96;
+// Barrido global de seguridad: cada 10 s, para recoger squads perdidas y
+// poder limpiarlas. Antes el mundo entero se escANEaba 3 veces por segundo.
+const GLOBAL_RESCAN_TICKS = 200;
 const REMOUNT_CALM_TICKS = 60;
 const MOUNT_RETRY_TICKS = 100;
 
@@ -49,6 +55,7 @@ const lastCombat = new Map();
 const mountBlockedUntil = new Map();
 const lastCaptainLocation = new Map();
 const hitReactionAt = new Map();
+let lastGlobalScan = -1000;
 
 function isAlive(entity) {
     try {
@@ -884,25 +891,66 @@ function resetLoadedGuards() {
 function updateSquads() {
     try {
         const now = system.currentTick;
-        for (const dimId of DIMENSIONS) {
-            let dim;
-            try {
-                dim = world.getDimension(dimId);
-            } catch (_) {
-                continue;
+        // Guards por dimension, indexados por id para no contar dos veces al
+        // mismo guard cuando hay varios jugadores cerca.
+        const byDimension = new Map();
+        const bucket = (dimId) => {
+            let map = byDimension.get(dimId);
+            if (!map) {
+                map = new Map();
+                byDimension.set(dimId, map);
             }
-            let guards;
+            return map;
+        };
+
+        // 1) Busqueda ESPACIAL alrededor de cada jugador. Es lo unico que
+        //    importa: una squad sin jugadores cerca no dispara ni se mueve.
+        let players = [];
+        try { players = world.getAllPlayers(); } catch (_) {}
+        for (const player of players) {
             try {
-                guards = dim.getEntities({ families: ["udaw_squad"] });
-            } catch (_) {
-                continue;
-            }
-            if (!guards || guards.length === 0) continue;
-            sanitizeRiders(guards, now);
-            for (const group of buildSquads(guards)) {
+                if (!isAlive(player)) continue;
+                const list = player.dimension.getEntities({
+                    families: ["udaw_squad"],
+                    location: player.location,
+                    maxDistance: SQUAD_SCAN_RADIUS
+                });
+                if (!list || list.length === 0) continue;
+                const map = bucket(player.dimension.id);
+                for (const guard of list) {
+                    if (!isAlive(guard)) continue;
+                    if (!map.has(guard.id)) map.set(guard.id, guard);
+                }
+            } catch (_) {}
+        }
+
+        // 2) Red de seguridad: cada 10 s se repasa el mundo entero para
+        //    recoger squads que no estan cerca de ningun jugador y poder
+        //    limpiarlas (desmontajes, capitanes, etc.).
+        if (now - lastGlobalScan >= GLOBAL_RESCAN_TICKS) {
+            lastGlobalScan = now;
+            for (const dimId of DIMENSIONS) {
                 try {
-                    processSquad(dim, group, now);
+                    const dim = world.getDimension(dimId);
+                    const list = dim.getEntities({ families: ["udaw_squad"] });
+                    if (!list || list.length === 0) continue;
+                    const map = bucket(dimId);
+                    for (const guard of list) {
+                        if (!isAlive(guard)) continue;
+                        if (!map.has(guard.id)) map.set(guard.id, guard);
+                    }
                 } catch (_) {}
+            }
+        }
+
+        for (const [dimId, guards] of byDimension) {
+            if (!guards || guards.size === 0) continue;
+            let dim;
+            try { dim = world.getDimension(dimId); } catch (_) { continue; }
+            const list = [...guards.values()];
+            sanitizeRiders(list, now);
+            for (const group of buildSquads(list)) {
+                try { processSquad(dim, group, now); } catch (_) {}
             }
         }
     } catch (_) {}
