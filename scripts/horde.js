@@ -15,13 +15,17 @@
 //  AHORA SON DOS CAPAS QUE SI FUNCIONAN:
 //
 //  1. LA IA NATIVA (en el JSON de cada zombi)
-//     · minecraft:behavior.nearest_attackable_target con prioridad 0 solo
-//       para jugadores: radio 64, must_see false y reselect_targets true.
-//       El jugador gana siempre: si hay uno en rango, el zombi va a por
+//     · minecraft:behavior.nearest_attackable_target con prioridad 0 y un
+//       UNICO componente: las familias van ordenadas en el array, jugador
+//       el primero (radio 64), y despues ilagers, aldeanos, golems de nieve
+//       y hierro y brujas (radio 32). El orden es lo que decide, igual que
+//       en el zombi vanilla: si hay un jugador en rango, el zombi va a por
 //       el aunque tenga un aldeano al lado.
-//     · minecraft:behavior.nearest_attackable_target con prioridad 2 (en el
-//       grupo udaw:hunt_mobs, siempre activo) para aldeanos, golems, brujas
-//       y saqueadores: solo entra si no hay ningun jugador en rango.
+//       OJO: esto NO puede vivir en un component group. Un grupo SOBRESCRIBE
+//       el componente base, asi que el grupo udaw:hunt_mobs (aldeanos con
+//       prioridad 2) estaba anulando el "prioriza jugador": el unico
+//       objetivo que quedaba era hurt_by_target (prioridad 1), y por eso
+//       los zombis solo atacaban a quien les habias golpeado primero.
 //     · minecraft:behavior.hurt_by_target con prioridad 1 para replicar.
 //
 //  2. EL SCRIPT (lo que se ve y se siente)

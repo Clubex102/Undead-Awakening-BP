@@ -11,19 +11,28 @@ Todas las versiones relevantes de Undead Awakening.
 
 ### Horda: el jugador es el blanco y la horda llega de lejos
 - **El fallo de raiz: `entity.target` NO existe en la API 2.4.0.** El script asignaba el blanco con `entity.target = jugador`, pero en `@minecraft/server` 2.4.0 `Entity` no declara ninguna propiedad `target`: la asignacion solo creaba un campo JS inerte y **la horda no alertaba a nadie**. A eso se sumaba `reselect_targets: false`, que dejaba cada zombi clavado en su primer objetivo (el aldeano que se cruzaba por el camino) - de ahi que solo una parte de la manada se diera la vuelta.
-- El blanco lo pone ahora **la IA nativa**, con dos comportamientos en los 15 zombis:
-  - `minecraft:behavior.nearest_attackable_target` **prioridad 0, solo jugadores**: radio **64**, `must_see: false` (detectan al jugador aunque no lo vean) y `reselect_targets: true` (se replantean el blanco). **Si hay un jugador en rango, el zombi va a por el aunque tenga un aldeano al lado.**
-  - `minecraft:behavior.nearest_attackable_target` **prioridad 2**, en el grupo nuevo `udaw:hunt_mobs` (aldeanos, golems de hielo, de hierro, brujas y saqueadores; radio 24): solo entra si **no hay ningun jugador** en rango. El grupo se activa con `minecraft:entity_spawned`.
+- El blanco lo pone ahora **la IA nativa**, con **un solo** `minecraft:behavior.nearest_attackable_target` (prioridad 0) en los 15 zombis y las familias **en orden**, igual que en el zombi vanilla:
+  - **Jugador** (radio **64**, `must_see: false` -detectan al jugador aunque no lo vean- y `reselect_targets: true`): **si hay un jugador en rango, el zombi va a por el aunque tenga un aldeano al lado.**
+  - Despues, en el mismo componente: **ilagers** (vindicadores, saqueadores, evocadores y ravagers), **aldeanos**, **golems de nieve**, **golems de hierro** y **brujas** (radio 32).
   - `minecraft:behavior.hurt_by_target` (prioridad 1) sigue siendo la replica.
+- **El bug que hacia que solo te atacaran si les pegabas primero**: el grupo `udaw:hunt_mobs` (creado en la version anterior) tenia su propio `minecraft:behavior.nearest_attackable_target` con prioridad 2, y **un component group SOBRESCRIBE el componente base**: al activarlo con `minecraft:entity_spawned` el motor se quedaba con el de prioridad 2 (solo aldeanos y similares) y el unico objetivo que ganaba era `hurt_by_target` (prioridad 1), o sea, "el que me ha pegado". El grupo se elimina y todos los objetivos viven en un unico componente.
 - **La onda de alerta pasa de 32 a 64 bloques** (8 bandas de 8, 4 s de viaje) y el radio del director sube de 40 a 64: la horda tarda mas en llegar, pero llega entera.
 - El script ya no intenta forzar objetivos (no existia la propiedad): **marca** a los zombis que alcanza la ola y a los que rodean al foco, **girandolos hacia el jugador** (`Entity.lookAt`) y dandoles **prisa (speed I durante 20 s)**. Asi se ve la mente colectiva: la manada entera se vuelve a la vez y viene de lejos.
 - El director elige como **foco al jugador mas amenazado** (el que tiene mas zombis encima), no al que ya tenia un zombi clavado.
 - El script queda mas barato: se eliminan las escrituras de objetivo que no hacian nada, las consultas siguen siendo siempre espaciales y hay un presupuesto de 48 escrituras por tick.
 
-### XP al morir
-- **Los zombis no daban XP**: al morir se transforman en cadaver (`minecraft:on_death` -> `udaw:become_corpse` -> `minecraft:transformation`) y en ese camino el motor reparte el **loot pero no la experiencia**.
-- Nuevo script `scripts/experience.js`: cuando muere un zombi del pack, la XP va **directa al jugador que lo mato** (3-5 al azar, 5 fijos para el coracero). Se cuenta tanto el daño directo como el de proyectil.
-- Se quita `minecraft:experience_reward` de los 15 zombis para que no haya **doble XP** (el motor podria concederla ademas de la del script).
+### XP al morir: ahora en orbes de verdad
+- **Los zombis no daban XP**: al morir se transforman en cadaver (`minecraft:on_death` -> `udaw:become_corpse` -> `minecraft:transformation`) y en ese camino el motor reparte el **loot pero no la experiencia**. La transformacion se come la XP.
+- Ademas, la solucion provisional (`Player.addExperience`) metia la XP como **numero plano**: **Reparacion (Mending) no funcionaba**, porque ese encantamiento consume orbes de XP.
+- La XP son ahora **orbes de verdad**: en el punto de la muerte se crea una entity donante invisible (`udaw:xp_donor`) que se mata al instante. Al morir "normalmente" (sin transformacion) el motor le suelta **sus orbes**, que el jugador recoge como los de cualquier mob. **Mending vuelve a funcionar.**
+- Cantidades: 3-5 XP al azar (5 fijos para el coracero, con `udaw:xp_donor_big`). Solo se paga si lo mato un jugador (golpe directo o proyectil); si el zombi muere por lava, caida o fuego, no hay XP para nadie.
+- Se mantiene fuera `minecraft:experience_reward` de los 15 zombis: con la transformacion no serviria de nada y, si el motor cambiase de opinion, daria XP doble.
+- Nuevas entities (invisibles, viven un tick): `entities/xp_donor.json` y `entities/xp_donor_big.json`.
+
+### Zombis: vuelven a subir un bloque
+- `udaw:zombiecomun` y `udaw:pillagerzombie` navegaban con `minecraft:navigation.climb` con `can_jump: false`, y `udaw:evocatorzombie` con `minecraft:navigation.walk` y `can_jump: false`: **no podian subir ni un escalon** y se quedaban atascados contra el suelo.
+- El pescador (`udaw:zombie_fisher`) era el caso raro: **`can_jump` era true pero le faltaba `minecraft:jump.static`**, el componente que da la potencia del salto, y `minecraft:can_climb` para las escaleras. Sin el no tenia forma de saltar.
+- Los 15 zombis tienen ya `can_jump: true` en su navegacion, `minecraft:jump.static` (0.42) y `minecraft:can_climb`.
 
 ### Infeccion: reglas nuevas
 - **Puntos por golpe** (todos suben 2): el comun y los de su categoria (minero, pala, wc, igniter, fisher, boarder, tnt y los vanilla) dan **3**; los especializados (arquero, lanza, plaga, pillager, vindicador, evocador) dan **4**; el **coracero da 5**.
@@ -37,7 +46,7 @@ Todas las versiones relevantes de Undead Awakening.
   - `udaw:zombieminer`, `udaw:zombie_lance`, `udaw:zombie_igniter`, `udaw:zombie_shovel`, `udaw:zombiewc`, `udaw:zombie_fisher`, `udaw:zombie_boarder`, `udaw:plzombie`, `udaw:pillagerzombie`, `udaw:vindicatorzombie`, `udaw:evocatorzombie` y `udaw:zombietnt`.
   - Quedan fuera a propósito `udaw:zombie_villager_v2` (no es de la family `zombie` y su evento `villager_converted` lo transforma en aldeano: un cadáver rompería esa mecánica) y cualquier otra mob del pack.
 - **El zombi se transforma en el cadáver en el sitio** (`minecraft:on_death` + `minecraft:transformation`), igual que el aldeano que se convierte en aldeano zombi. Al sustituir la entidad durante la fase de "dying" se cancelan la caída vanilla de 90 grados y el humo de la muerte.
-  - La muerte sigue siendo real: el motor da el **loot y la XP exactamente igual** que antes.
+  - La muerte sigue siendo real: el motor da el **loot exactamente igual** que antes. (La XP no: la transformacion se la come, y por eso hace falta el donante de orbes de la seccion de XP.)
   - Si el motor no llegara a aplicar la transformación, el script crea el cadáver a mano tras unas décimas (reserva).
 - **Física nativa del motor** (como los cubos de azufre): el cadáver tiene `minecraft:physics` con colisión y gravedad, `minecraft:collision_box`, `minecraft:pushable_by_entity` y `minecraft:pushable_by_block`. El motor integra el impulso, frena solo, choca con las paredes y se puede empujar; el corpse cae al suelo desde donde muere el zombi.
   - Sin `minecraft:knockback_resistance`: el empujón se nota completo (antes la resistencia lo amortiguaba).
@@ -50,7 +59,7 @@ Todas las versiones relevantes de Undead Awakening.
 - **9 variantes de caída** elegidas al azar en cada muerte (`udaw:corpse_variant`, 1..9): de espaldas, de frente, de lado izquierdo/derecho, de espaldas con giro, enrollado hacia delante, apoyado de lado y caída de bruces lenta. El Resource Pack elige la animación con entradas condicionales en `scripts.animate` según la property; si la property no llegara, se usa `fall_back`.
 - Los cadáveres no se pueden dañar y se autodestruyen a los **15 segundos** (`minecraft:timer`).
 - Límite de **16 cadáveres vivos** simultáneos para que una oleada no llene el mundo de cuerpos.
-- **El loot y la XP no cambian**: la entity cadáver es puramente visual.
+- **El loot no cambia**: la entity cadáver es puramente visual (la XP si necesita el donante de orbes de la seccion de XP).
 - Nuevas entities: `entities/corpse_zombiecomun.json`, `entities/corpse_zombie_cuirassier.json`, `entities/corpse_zombierange.json`, `entities/corpse_zombieminer.json`, `entities/corpse_zombie_lance.json`, `entities/corpse_zombie_igniter.json`, `entities/corpse_zombie_shovel.json`, `entities/corpse_zombiewc.json`, `entities/corpse_zombie_fisher.json`, `entities/corpse_zombie_boarder.json`, `entities/corpse_plzombie.json`, `entities/corpse_pillagerzombie.json`, `entities/corpse_vindicatorzombie.json`, `entities/corpse_evocatorzombie.json` y `entities/corpse_zombietnt.json`.
 
 ### Asedio e infeccion: escalada de verdad

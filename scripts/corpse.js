@@ -58,6 +58,11 @@ const CORPSE_MAP = new Map([
 ]);
 const CORPSE_IDS = new Set(CORPSE_MAP.values());
 
+// Entidades auxiliares que mueren a proposito y no son cadaveres: los
+// donantes de XP (mueren un tick despues de crearlos para que el motor
+// suelte sus orbes de experiencia).
+const IGNORED_DEATHS = new Set(["udaw:xp_donor", "udaw:xp_donor_big"]);
+
 const MAX_CORPSES = 16;
 const GROUND_SCAN = 8;
 // Ticks que se espera a que aparezca el cadaver antes de crearlo a mano.
@@ -508,6 +513,7 @@ try {
         try {
             const dead = event.deadEntity;
             if (!dead || !dead.isValid) return;
+            if (IGNORED_DEATHS.has(dead.typeId)) return;
             const corpseId = CORPSE_MAP.get(dead.typeId);
             if (!corpseId) {
                 // DIAGNOSTICO: avisa de los zombis que mueren sin estar en

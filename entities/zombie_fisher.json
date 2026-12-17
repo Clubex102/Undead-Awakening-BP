@@ -34,33 +34,14 @@
                         "value": 0.05
                     }
                 }
-            },
-            "udaw:hunt_mobs": {
-                "minecraft:behavior.nearest_attackable_target": {
-                    "priority": 2,
-                    "reselect_targets": true,
-                    "must_see": false,
-                    "must_see_forget_duration": 5,
-                    "within_radius": 24,
-                    "entity_types": [
-                        {
-                            "filters": {
-                                "any_of": [
-                                    { "test": "is_family", "subject": "other", "value": "villager" },
-                                    { "test": "is_family", "subject": "other", "value": "illager" },
-                                    { "test": "is_family", "subject": "other", "value": "snowgolem" },
-                                    { "test": "is_family", "subject": "other", "value": "irongolem" },
-                                    { "test": "is_family", "subject": "other", "value": "witch" }
-                                ]
-                            },
-                            "max_dist": 24
-                        }
-                    ]
-                }
             }
         },
 
         "components": {
+            "minecraft:jump.static": {
+                "jump_power": 0.42
+            },
+            "minecraft:can_climb": {},
             "minecraft:ambient_sound_interval": {
                 "event_name": "ambient",
                 "range": 16,
@@ -113,6 +94,62 @@
                             "value": "player"
                         },
                         "max_dist": 64
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "illager"
+                        },
+                        "max_dist": 32
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "ravager"
+                        },
+                        "max_dist": 32
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "evoker"
+                        },
+                        "max_dist": 32
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "villager"
+                        },
+                        "max_dist": 32
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "snowgolem"
+                        },
+                        "max_dist": 32
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "irongolem"
+                        },
+                        "max_dist": 32
+                    },
+                    {
+                        "filters": {
+                            "test": "is_family",
+                            "subject": "other",
+                            "value": "witch"
+                        },
+                        "max_dist": 32
                     }
                 ]
             },
@@ -208,8 +245,7 @@
             "minecraft:entity_spawned": {
                 "add": {
                     "component_groups": [
-                        "udaw:fisher_ranged",
-                         "udaw:hunt_mobs"
+                        "udaw:fisher_ranged"
                      ]
                 }
             },
