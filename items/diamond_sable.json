@@ -33,16 +33,11 @@
                 "repair_items": [{ "items": ["minecraft:diamond"], "repair_amount": "query.max_durability * 0.25" }]
             },
             "minecraft:enchantable": { "slot": "sword", "value": 10 },
-            "minecraft:damage": 8,
+            "minecraft:damage": 0,
             "minecraft:swing_sounds": {},
-            "minecraft:use_animation": "brush",
             "minecraft:use_modifiers": {
                 "use_duration": 0.1,
                 "movement_modifier": 0.85
-            },
-            "minecraft:cooldown": {
-                "category": "sable",
-                "duration": 5.0
             },
             "minecraft:custom_components": ["udaw:sable"]
         }

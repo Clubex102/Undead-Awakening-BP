@@ -4,6 +4,20 @@ Todas las versiones relevantes de Undead Awakening.
 
 ## [4.6.0] - 2026-12-12
 
+### Sables: 4 modos de tajo y dano por script
+- Nuevo script `scripts/sable_combat.js`: el combate de los sables deja de ser un golpe generico y pasa a tener **4 modos de tajo**.
+  - **Click izquierdo** (el motor golpea con el sable): arranca el tajo del modo actual, con su animacion de tercera persona (`animation.humanoid.sable_tpp_up|down|left|right`), su anticipacion y su sonido de barrido. **El dano lo aplica el script, no el arma**: los 3 items pasan a `minecraft:damage: 0`.
+  - **Click derecho** (usar el item): **cambia de modo**. El modo actual se ve en el **action bar con una flecha** (↑ ↓ ← →). El ciclo es right → up → down → left → right y el modo inicial es "right" (dano base, un solo objetivo).
+  - **Solo un tajo a la vez**: mientras dura, el jugador lleva **debilidad 10 sin particulas** y no puede encadenar otro. Las 4 animaciones duran lo mismo (1,1667 s), asi que la debilidad cubre el tajo entero.
+- **El dano sale en el fotograma de impacto de cada animacion**: up **0,50 s**, down **0,30 s**, left **0,50 s** y right **0,60 s**.
+- **Estadisticas por modo**, sobre el dano del sable (cobre 6, hierro 7, diamante 8):
+  - **down**: **−2** de dano y **penetracion 3** (la hoja alcanza a 3 enemigos, de cerca hacia atras).
+  - **up**: **+2** de dano y **penetracion 2**.
+  - **left** y **right**: el **dano base** del sable y un solo objetivo.
+- El arco de cada tajo se calcula desde el jugador (hacia delante, con la anchura y la altura que barre la hoja en ese modo) y **Filo (Sharpness)** suma su bonus al dano del script, que antes ponia el motor.
+- El motor aun aplica su golpe base (1 de dano) en el momento en que detecta el impacto: **se devuelve** desde `entityHurt`, asi que el objetivo no pierde vida hasta el fotograma del tajo y el dano total es exactamente el del modo.
+- Los items pierden el `minecraft:cooldown` de 5 s (bloqueaba el click derecho durante 5 s) y el sable de diamante pierde el `use_animation: brush`, que era la animacion del antiguo ataque con click derecho.
+
 ### Sonidos: los zombis vuelven a hablar
 - **Los 35 bancos `.fsb` del Resource Pack se convierten a `.ogg` (Vorbis)**. Bedrock solo reproduce ficheros `.ogg`, y `sound_definitions.json` apuntaba a rutas sin extension (`sounds/mob/zombie/say1`) que solo existian como `.fsb`: el motor nunca encontraba el audio y **no se oia ni un grunido ni el golpe de los zombis**. El cambio es del Resource Pack (commit propio, pusheado antes que este).
 - **Dos zombis mudos**: `udaw:zombie_fisher` y `udaw:zombie_boarder` no tenian `minecraft:ambient_sound_interval` en su entidad ni entrada en `entity_sounds.json`. Ahora los dos tienen voz.
