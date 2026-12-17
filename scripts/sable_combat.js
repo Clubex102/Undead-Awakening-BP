@@ -14,7 +14,7 @@
  * 1,1667 s): up 0,50 s, down 0,30 s, left 0,50 s y right 0,60 s.
  */
 
-import { EntityEquippableComponent, EntityHealthComponent, EntityEnchantableComponent, EquipmentSlot, system, world } from "@minecraft/server";
+import { EntityEquippableComponent, EntityHealthComponent, ItemEnchantableComponent, EquipmentSlot, system, world } from "@minecraft/server";
 import { raw } from "./i18n.js";
 
 /* ================= CONFIGURACION ================= */

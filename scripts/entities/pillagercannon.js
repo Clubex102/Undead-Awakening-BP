@@ -1,5 +1,5 @@
 import { world, system } from "@minecraft/server";
-import { VECTOR } from "../globalVar/mathUtils";
+import { VECTOR } from "../globalVar/mathUtils.js";
 
 const CANNON_ID = "udaw:pillager_cannon";
 const BULLET_ID = "udaw:pillagercannonbullet";

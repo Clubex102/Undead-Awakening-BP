@@ -4,6 +4,13 @@ Todas las versiones relevantes de Undead Awakening.
 
 ## [4.6.0] - 2026-12-12
 
+### Arreglo: el addon entero habia dejado de funcionar
+- **Un solo import inexistente tumbaba TODOS los scripts del addon**: `scripts/sable_combat.js` importaba `EntityEnchantableComponent` de `@minecraft/server`, y ese nombre **no existe** en la API 2.4.0 (el componente de los items es `ItemEnchantableComponent`). Cuando un import no resuelve, Bedrock no carga el bundle de scripts: por eso no funcionaba nada y todos los componentes custom (`udaw:sable`, `udaw:arquebus`, `udaw:hand_cannon`...) salian con "not registered in script but used on ...".
+- El sable ya usa `ItemEnchantableComponent` ✓. Ademas, dos imports localesaban la extension ("./mathUtils" y "../globalVar/mathUtils"): ahora se escriben con ".js".
+- **Dos herramientas nuevas** para que esto no se repita:
+  - `tools/audit-imports.mjs`: comprueba que todo lo que se importa existe de verdad, tanto en la API 2.4.0 como en los modulos locales del pack.
+  - `tools/simulate-load.mjs`: carga el bundle entero de scripts con un stub de la API (igual que haria Bedrock) y avisa si algo falla al arrancar.
+
 ### Sables: 4 modos de tajo y dano por script
 - Nuevo script `scripts/sable_combat.js`: el combate de los sables deja de ser un golpe generico y pasa a tener **4 modos de tajo**.
   - **Click izquierdo** (el motor golpea con el sable): arranca el tajo del modo actual, con su animacion de tercera persona (`animation.humanoid.sable_tpp_up|down|left|right`), su anticipacion y su sonido de barrido. **El dano lo aplica el script, no el arma**: los 3 items pasan a `minecraft:damage: 0`.

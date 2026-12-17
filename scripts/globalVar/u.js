@@ -1,5 +1,5 @@
 import { EntityEquippableComponent, EquipmentSlot, system } from "@minecraft/server";
-import { VECTOR } from "./mathUtils";
+import { VECTOR } from "./mathUtils.js";
 
 const HEAVY_CHESTPLATES = [
     "udaw:heavy_iron_chestplate",
