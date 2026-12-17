@@ -11,7 +11,17 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BP_ROOT = resolve(__dirname, "..");
 const SCRIPTS_DIR = join(BP_ROOT, "scripts");
-const API_VERSION = "2.4.0";
+
+// La version de la API se lee del manifest: asi la auditoria siempre mira
+// exactamente la misma version que declara el pack.
+function readApiVersion() {
+    const manifest = JSON.parse(readFileSync(join(BP_ROOT, "manifest.json"), "utf8"));
+    for (const dep of manifest.dependencies ?? []) {
+        if (dep.module_name === "@minecraft/server") return dep.version;
+    }
+    return "2.4.0";
+}
+const API_VERSION = readApiVersion();
 
 function walk(dir, out = []) {
     for (const entry of readdirSync(dir)) {

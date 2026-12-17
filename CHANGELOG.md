@@ -4,6 +4,14 @@ Todas las versiones relevantes de Undead Awakening.
 
 ## [4.6.0] - 2026-12-12
 
+### Sables: el tajo responde al INPUT y el alcance es mucho mayor
+- **El tajo ahora arranca con el click izquierdo (input), no "al golpear"**: se usa `world.afterEvents.playerSwingStart` con `swingSource = "Attack"`, el mismo evento que usa la **espada desalmada de Conflict Honor**. Antes el tajo solo salia al conectar con una entidad o con un bloque (y en el aire no hacia nada), asi que la animacion con su anticipacion llegaba tarde.
+- Para que ese evento exista, el pack pasa de **@minecraft/server 2.4.0 a 2.7.0**: la 2.4.0 **no tiene ningun evento de balanceo del jugador** (no hay `playerSwingStart` ni `EntitySwingSource`). El resto del pack sigue igual: `tools/audit-imports.mjs` y `tools/simulate-load.mjs` ahora leen la version del manifest, asi que siempre comprueban la API que el pack declara realmente.
+- **Se quitan la particula y el sonido provisionales**: la particula `udaw:headless_slash` (la de la alabarda) y el sonido `item.trident.riptide_1` dejan de usarse en el sable. Quedan marcados con `TODO` para poner los definitivos.
+- **Alcance mucho mayor y mas facil de acertar** (antes 3 bloques, casi imposible golpear): el tajo barre **4,5 bloques** y, a **cuerpo a cuerpo (2,2 bloques)**, barre todo alrededor, como la espada desalmada. Ademas se puede alcanzar a un enemigo que este un poco detras y se ignoran items, flechas y orbes de XP.
+- El golpe del motor (base + Filo) se devuelve **entero** desde `entityHurt`, asi que el dano total sigue siendo exactamente el del modo.
+- Arreglado `blendTime` -> **`blendOutTime`** en `playAnimation` (`blendTime` no existe en la API) y se anade `stopExpression` para que el tajo termine limpio.
+
 ### Arreglo: el addon entero habia dejado de funcionar
 - **Un solo import inexistente tumbaba TODOS los scripts del addon**: `scripts/sable_combat.js` importaba `EntityEnchantableComponent` de `@minecraft/server`, y ese nombre **no existe** en la API 2.4.0 (el componente de los items es `ItemEnchantableComponent`). Cuando un import no resuelve, Bedrock no carga el bundle de scripts: por eso no funcionaba nada y todos los componentes custom (`udaw:sable`, `udaw:arquebus`, `udaw:hand_cannon`...) salian con "not registered in script but used on ...".
 - El sable ya usa `ItemEnchantableComponent` ✓. Ademas, dos imports localesaban la extension ("./mathUtils" y "../globalVar/mathUtils"): ahora se escriben con ".js".
@@ -13,7 +21,7 @@ Todas las versiones relevantes de Undead Awakening.
 
 ### Sables: 4 modos de tajo y dano por script
 - Nuevo script `scripts/sable_combat.js`: el combate de los sables deja de ser un golpe generico y pasa a tener **4 modos de tajo**.
-  - **Click izquierdo** (el motor golpea con el sable): arranca el tajo del modo actual, con su animacion de tercera persona (`animation.humanoid.sable_tpp_up|down|left|right`), su anticipacion y su sonido de barrido. **El dano lo aplica el script, no el arma**: los 3 items pasan a `minecraft:damage: 0`.
+  - **Click izquierdo**: arranca el tajo del modo actual, con su animacion de tercera persona (`animation.humanoid.sable_tpp_up|down|left|right`) y su anticipacion. **El dano lo aplica el script, no el arma**: los 3 items pasan a `minecraft:damage: 0`.
   - **Click derecho** (usar el item): **cambia de modo**. El modo actual se ve en el **action bar con una flecha** (↑ ↓ ← →). El ciclo es right → up → down → left → right y el modo inicial es "right" (dano base, un solo objetivo).
   - **Solo un tajo a la vez**: mientras dura, el jugador lleva **debilidad 10 sin particulas** y no puede encadenar otro. Las 4 animaciones duran lo mismo (1,1667 s), asi que la debilidad cubre el tajo entero.
 - **El dano sale en el fotograma de impacto de cada animacion**: up **0,50 s**, down **0,30 s**, left **0,50 s** y right **0,60 s**.

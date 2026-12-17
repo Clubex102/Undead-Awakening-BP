@@ -2,9 +2,11 @@
  * Combate de los sables: 4 modos de tajo, animacion en tercera persona y
  * dano aplicado por el script.
  *
- * - Click izquierdo (el motor golpea con el sable): arranca el tajo del modo
- *   actual. El ARMA no hace dano (minecraft:damage = 0): el script decide
- *   cuanto se hace y lo aplica en el fotograma de impacto de la animacion.
+ * - Click izquierdo (INPUT, no "al golpear"): el evento de balanceo del
+ *   jugador (world.afterEvents.playerSwingStart con swingSource "Attack")
+ *   arranca el tajo del modo actual, aunque el golpe no conecte con nada.
+ *   El ARMA no hace dano (minecraft:damage = 0): el script decide cuanto se
+ *   hace y lo aplica en el fotograma de impacto de la animacion.
  * - Click derecho (usar el item): cambia de modo de tajo. El modo actual se
  *   muestra en el action bar con una flecha.
  * - Mientras un tajo esta en marcha el jugador lleva debilidad 10 sin
@@ -14,7 +16,7 @@
  * 1,1667 s): up 0,50 s, down 0,30 s, left 0,50 s y right 0,60 s.
  */
 
-import { EntityEquippableComponent, EntityHealthComponent, ItemEnchantableComponent, EquipmentSlot, system, world } from "@minecraft/server";
+import { EntityEquippableComponent, EntityHealthComponent, EntitySwingSource, ItemEnchantableComponent, EquipmentSlot, system, world } from "@minecraft/server";
 import { raw } from "./i18n.js";
 
 /* ================= CONFIGURACION ================= */
@@ -37,7 +39,11 @@ const DEFAULT_MODE = "right";
 //   impact : tick del impacto (1 tick = 0,05 s), el que marca la animacion.
 //   delta  : puntos de dano sobre el dano base del sable.
 //   pierce : cuantos enemigos alcanza la hoja, de cerca hacia atras.
+//   reach  : alcance del tajo, en bloques, desde los pies del jugador.
 //   arc    : anchura lateral del tajo, en bloques.
+//   close  : a menos de esta distancia el tajo barre TODO alrededor
+//            (cuerpo a cuerpo), sin mirar la direccion.
+//   behind : cuanto se permite hitting detras del jugador.
 //   minY/maxY : altura que barre la hoja (el origen esta a los pies).
 const MODE_CONFIG = {
     up: {
@@ -45,10 +51,12 @@ const MODE_CONFIG = {
         impact: 10,          // 0,50 s
         delta: +2,
         pierce: 2,
-        reach: 3,
-        arc: 2.0,
-        minY: -1.0,
-        maxY: 2.5,
+        reach: 4.5,
+        arc: 2.8,
+        close: 2.2,
+        behind: 0.8,
+        minY: -1.5,
+        maxY: 3.0,
         arrow: "↑",
         key: "udaw.sable.mode.up",
     },
@@ -57,10 +65,12 @@ const MODE_CONFIG = {
         impact: 6,           // 0,30 s
         delta: -2,
         pierce: 3,
-        reach: 3,
-        arc: 2.0,
-        minY: -2.5,
-        maxY: 1.0,
+        reach: 4.5,
+        arc: 2.8,
+        close: 2.2,
+        behind: 0.8,
+        minY: -3.0,
+        maxY: 1.5,
         arrow: "↓",
         key: "udaw.sable.mode.down",
     },
@@ -69,10 +79,12 @@ const MODE_CONFIG = {
         impact: 10,          // 0,50 s
         delta: 0,
         pierce: 1,
-        reach: 3,
-        arc: 1.5,
-        minY: -1.5,
-        maxY: 1.5,
+        reach: 4.5,
+        arc: 3.0,
+        close: 2.2,
+        behind: 0.8,
+        minY: -2.0,
+        maxY: 2.0,
         arrow: "←",
         key: "udaw.sable.mode.left",
     },
@@ -81,10 +93,12 @@ const MODE_CONFIG = {
         impact: 12,          // 0,60 s
         delta: 0,
         pierce: 1,
-        reach: 3,
-        arc: 1.5,
-        minY: -1.5,
-        maxY: 1.5,
+        reach: 4.5,
+        arc: 3.0,
+        close: 2.2,
+        behind: 0.8,
+        minY: -2.0,
+        maxY: 2.0,
         arrow: "→",
         key: "udaw.sable.mode.right",
     },
@@ -208,9 +222,16 @@ function startAttack(player) {
     const token = {};
     attacking.set(player.id, { mode, endTick: now + ATTACK_TICKS, token });
 
-    // Animacion de tercera persona del tajo + sonido de barrido.
-    try { player.playAnimation(cfg.anim, { blendTime: 0.05 }); } catch (_) {}
-    try { player.dimension.playSound("item.trident.riptide_1", player.location); } catch (_) {}
+    // Animacion de tercera persona del tajo.
+    // "override_previous_animation" (en el RP) hace que el tajo pise la
+    // animacion vanilla de golpe, asi que se ve entera desde el click.
+    // TODO: sonido propio del sable (el usuario pondra el definitivo).
+    try {
+        player.playAnimation(cfg.anim, {
+            blendOutTime: 0.05,
+            stopExpression: "query.any_animation_finished",
+        });
+    } catch (_) {}
 
     // Debilidad 10 sin particulas mientras dura el tajo.
     applyAttackWeakness(player, ATTACK_TICKS);
@@ -231,8 +252,10 @@ function startAttack(player) {
 
 /**
  * Aplica el dano del tajo en el momento del impacto.
- * El arco se calcula desde el jugador: hacia delante, con la anchura y la
- * altura del modo, y la hoja atraviesa a los enemigos que van detras.
+ *
+ * El area es generosa (como la espada desalmada de Conflict Honor): el tajo
+ * barre un cono hacia delante de `reach` bloques y, a menos de `close`
+ * bloques, se permite todo alrededor, para que golpear sea facil.
  */
 function applySlashDamage(player, mode) {
     const cfg = MODE_CONFIG[mode];
@@ -262,6 +285,14 @@ function applySlashDamage(player, mode) {
             location: pos,
             maxDistance: cfg.reach + 1,
             excludeFamilies: ["player"],
+            excludeTypes: [
+                "minecraft:item",
+                "minecraft:arrow",
+                "minecraft:xp_orb",
+                "minecraft:fireball",
+                "minecraft:snowball",
+                "minecraft:egg",
+            ],
         });
     } catch (_) {}
 
@@ -274,9 +305,13 @@ function applySlashDamage(player, mode) {
         const dy = entity.location.y - pos.y;
 
         const forward = dx * dirX + dz * dirZ;              // distancia hacia delante
-        if (forward <= 0 || forward > cfg.reach) continue;
         const lateral = Math.abs(dx * -dirZ + dz * dirX);   // desvio lateral
-        if (lateral > cfg.arc) continue;
+        const dist = Math.sqrt(dx * dx + dz * dz);         // distancia total
+
+        if (dist > cfg.reach) continue;                    // alcance maximo
+        if (forward < -cfg.behind) continue;                // detras del jugador
+        // Cuerpo a cuerpo barre todo; a distancia tiene que mirar de frente.
+        if (dist > cfg.close && lateral > cfg.arc) continue;
         if (dy < cfg.minY || dy > cfg.maxY) continue;
 
         hits.push({ entity, forward });
@@ -290,19 +325,12 @@ function applySlashDamage(player, mode) {
         try {
             // Se marca el tick para no confundir este dano con el del motor.
             scriptedDamage.set(hit.entity.id, system.currentTick);
-            system.runTimeout(() => scriptedDamage.delete(hit.entity.id), 5);
+            system.runTimeout(() => scriptedDamage.delete(hit.entity.id), 10);
             hit.entity.applyDamage(damage, { cause: "entityAttack", damagingEntity: player });
         } catch (_) {}
     }
 
-    // Estela de la hoja en el punto de impacto.
-    try {
-        player.dimension.spawnParticle("udaw:headless_slash", {
-            x: pos.x + dirX * 1.6,
-            y: pos.y + 1.1,
-            z: pos.z + dirZ * 1.6,
-        });
-    } catch (_) {}
+    // TODO: particula propia del tajo (el usuario pondra la definitiva).
 }
 
 /* ================= COMPONENTE DEL ITEM ================= */
@@ -310,14 +338,6 @@ function applySlashDamage(player, mode) {
 try {
     system.beforeEvents.startup.subscribe((startupEvent) => {
         startupEvent.itemComponentRegistry.registerCustomComponent("udaw:sable", {
-            // Click izquierdo: el motor ha golpeado a una entidad con el sable.
-            onHitEntity(event) {
-                try {
-                    const player = event.attackingEntity;
-                    if (!player || player.typeId !== "minecraft:player") return;
-                    startAttack(player);
-                } catch (_) {}
-            },
             // Click derecho: cambiar de modo de tajo.
             onUse(event) {
                 try {
@@ -342,43 +362,34 @@ try {
     console.warn(`[event] Could not subscribe to system.startup: ${error}`);
 }
 
-/* ================= GOLPE CONTRA ENTIDADES (EVENTO GLOBAL) ================= */
+/* ================= INPUT DEL GOLPE (CLICK IZQUIERDO) ================= */
 
 /**
- * Red de seguridad del click izquierdo: el evento global de golpe a entidad
- * cubre el mismo caso que el componente del item. Si llegan los dos, el
- * segundo se ignora porque ya hay un tajo en marcha.
+ * El tajo arranca con el INPUT del click izquierdo, no cuando el golpe
+ * conecta: asi la animacion y el anticipacion salen al pulsar, igual que la
+ * espada desalmada de Conflict Honor.
+ *
+ * `world.afterEvents.playerSwingStart` salta con cualquier balanceo del
+ * jugador, asi que se filtra por `swingSource`:
+ *   - "Attack"  -> click izquierdo: aqui se lanza el tajo.
+ *   - "Interact"/"UseItem" -> click derecho: lo gestiona el componente.
+ *   - "Mine"/"Build" -> picar o colocar: se ignoran.
  */
 try {
-    world.afterEvents.entityHitEntity.subscribe((event) => {
+    world.afterEvents.playerSwingStart.subscribe((event) => {
         try {
-            const player = event.damagingEntity;
-            if (!player || player.typeId !== "minecraft:player") return;
-            if (!isSaber(getHeldItem(player))) return;
+            const player = event?.player;
+            if (!player || !player.isValid || player.typeId !== "minecraft:player") return;
+            if (event.swingSource !== EntitySwingSource.Attack) return;
+
+            const item = event.heldItemStack ?? getHeldItem(player);
+            if (!isSaber(item)) return;
+
             startAttack(player);
         } catch (_) {}
     });
 } catch (error) {
-    console.warn(`[event] Could not subscribe to world.entityHitEntity: ${error}`);
-}
-
-/* ================= GOLPE CONTRA BLOQUES ================= */
-/**
- * El motor solo avisa del click izquierdo cuando el golpe conecta con algo.
- * El evento de golpe contra bloque cubre el click en un bloque (y en el aire
- * no hay evento posible en la API 2.4.0).
- */
-try {
-    world.afterEvents.entityHitBlock.subscribe((event) => {
-        try {
-            const player = event.damagingEntity;
-            if (!player || player.typeId !== "minecraft:player") return;
-            if (!isSaber(getHeldItem(player))) return;
-            startAttack(player);
-        } catch (_) {}
-    });
-} catch (error) {
-    console.warn(`[event] Could not subscribe to world.entityHitBlock: ${error}`);
+    console.warn(`[event] Could not subscribe to world.playerSwingStart: ${error}`);
 }
 
 /* ================= EL DANO DEL MOTOR SE ANULA ================= */
@@ -400,10 +411,10 @@ try {
 
             // Es el dano del propio script: no se toca.
             const tick = scriptedDamage.get(event.hurtEntity.id);
-            if (tick !== undefined && tick >= system.currentTick - 1) return;
+            if (tick !== undefined && tick >= system.currentTick - 5) return;
 
-            // Solo el golpe base del motor (1); cualquier otra cosa se respeta.
-            if (event.damage > 2) return;
+            // Es el golpe del motor (base + Filo): se devuelve entero.
+            if (event.damage > 32) return;
 
             const health = event.hurtEntity.getComponent(EntityHealthComponent.componentId);
             if (!health) return;

@@ -12,7 +12,15 @@ import { pathToFileURL } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BP_ROOT = resolve(__dirname, "..");
 const SCRIPTS_DIR = join(BP_ROOT, "scripts");
-const API_VERSION = "2.4.0";
+// La version de la API se lee del manifest (igual que Bedrock).
+function readApiVersion() {
+    const manifest = JSON.parse(readFileSync(join(BP_ROOT, "manifest.json"), "utf8"));
+    for (const dep of manifest.dependencies ?? []) {
+        if (dep.module_name === "@minecraft/server") return dep.version;
+    }
+    return "2.4.0";
+}
+const API_VERSION = readApiVersion();
 const SIM_ROOT = join(process.env.LOCALAPPDATA || process.env.TEMP || ".", "Temp", "opencode", "udaw-sim");
 
 /* ── stub universal de la API ── */
