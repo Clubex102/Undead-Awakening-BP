@@ -45,62 +45,60 @@ const DEFAULT_MODE = "right";
 //            (cuerpo a cuerpo), sin mirar la direccion.
 //   behind : cuanto se permite hitting detras del jugador.
 //   minY/maxY : altura que barre la hoja (el origen esta a los pies).
+// Los tajos de arriba y abajo son los que mas se estiran hacia delante; los
+// laterales barren mucho mas ancho (la hoja va de lado a lado).
 const MODE_CONFIG = {
     up: {
         anim: "animation.humanoid.sable_tpp_up",
         impact: 10,          // 0,50 s
         delta: +2,
         pierce: 2,
-        reach: 4.5,
-        arc: 2.8,
-        close: 2.2,
-        behind: 0.8,
+        reach: 6.0,
+        arc: 3.2,
+        close: 2.5,
+        behind: 1.0,
         minY: -1.5,
         maxY: 3.0,
         arrow: "↑",
-        key: "udaw.sable.mode.up",
     },
     down: {
         anim: "animation.humanoid.sable_tpp_down",
         impact: 6,           // 0,30 s
         delta: -2,
         pierce: 3,
-        reach: 4.5,
-        arc: 2.8,
-        close: 2.2,
-        behind: 0.8,
+        reach: 6.0,
+        arc: 3.2,
+        close: 2.5,
+        behind: 1.0,
         minY: -3.0,
         maxY: 1.5,
         arrow: "↓",
-        key: "udaw.sable.mode.down",
     },
     left: {
         anim: "animation.humanoid.sable_tpp_left",
         impact: 10,          // 0,50 s
         delta: 0,
         pierce: 1,
-        reach: 4.5,
-        arc: 3.0,
-        close: 2.2,
-        behind: 0.8,
+        reach: 5.0,
+        arc: 4.5,
+        close: 2.5,
+        behind: 1.0,
         minY: -2.0,
         maxY: 2.0,
         arrow: "←",
-        key: "udaw.sable.mode.left",
     },
     right: {
         anim: "animation.humanoid.sable_tpp_right",
         impact: 12,          // 0,60 s
         delta: 0,
         pierce: 1,
-        reach: 4.5,
-        arc: 3.0,
-        close: 2.2,
-        behind: 0.8,
+        reach: 5.0,
+        arc: 4.5,
+        close: 2.5,
+        behind: 1.0,
         minY: -2.0,
         maxY: 2.0,
         arrow: "→",
-        key: "udaw.sable.mode.right",
     },
 };
 
@@ -147,10 +145,9 @@ function getMode(player) {
 function showMode(player) {
     const cfg = MODE_CONFIG[getMode(player)];
     try {
-        player.onScreenDisplay.setActionBar(raw(
-            { text: "§f" + cfg.arrow + " §7" },
-            { translate: cfg.key },
-        ));
+        // En el action bar solo va la flechita del modo: sin texto, para que
+        // no tape los mensajes del resto del pack.
+        player.onScreenDisplay.setActionBar(raw({ text: "§f" + cfg.arrow }));
     } catch (_) {}
 }
 

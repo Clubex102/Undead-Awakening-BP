@@ -5,6 +5,9 @@ Todas las versiones relevantes de Undead Awakening.
 ## [4.6.0] - 2026-12-12
 
 ### Sables: el tajo responde al INPUT y el alcance es mucho mayor
+- **El action bar del modo es solo la flecha** (↑ ↓ ← →): se quita el texto ("Tajo hacia arriba", "Corte de izquierda a derecha"...) para no tapar los mensajes del resto del pack. Las claves de texto de los modos se retiran del Resource Pack.
+- **Los tajos de arriba y abajo se estiran hacia delante**: pasan de 4,5 a **6 bloques** de alcance (arc 3,2).
+- **Los tajos laterales barren mucho mas ancho**: la hoja va de lado a lado, asi que su anchura lateral pasa de 3 a **4,5 bloques** (alcance 5 bloques), y a cuerpo a cuerpo barren todo alrededor (2,5 bloques).
 - **El tajo ahora arranca con el click izquierdo (input), no "al golpear"**: se usa `world.afterEvents.playerSwingStart` con `swingSource = "Attack"`, el mismo evento que usa la **espada desalmada de Conflict Honor**. Antes el tajo solo salia al conectar con una entidad o con un bloque (y en el aire no hacia nada), asi que la animacion con su anticipacion llegaba tarde.
 - Para que ese evento exista, el pack pasa de **@minecraft/server 2.4.0 a 2.7.0**: la 2.4.0 **no tiene ningun evento de balanceo del jugador** (no hay `playerSwingStart` ni `EntitySwingSource`). El resto del pack sigue igual: `tools/audit-imports.mjs` y `tools/simulate-load.mjs` ahora leen la version del manifest, asi que siempre comprueban la API que el pack declara realmente.
 - **Se quitan la particula y el sonido provisionales**: la particula `udaw:headless_slash` (la de la alabarda) y el sonido `item.trident.riptide_1` dejan de usarse en el sable. Quedan marcados con `TODO` para poner los definitivos.
@@ -22,7 +25,7 @@ Todas las versiones relevantes de Undead Awakening.
 ### Sables: 4 modos de tajo y dano por script
 - Nuevo script `scripts/sable_combat.js`: el combate de los sables deja de ser un golpe generico y pasa a tener **4 modos de tajo**.
   - **Click izquierdo**: arranca el tajo del modo actual, con su animacion de tercera persona (`animation.humanoid.sable_tpp_up|down|left|right`) y su anticipacion. **El dano lo aplica el script, no el arma**: los 3 items pasan a `minecraft:damage: 0`.
-  - **Click derecho** (usar el item): **cambia de modo**. El modo actual se ve en el **action bar con una flecha** (↑ ↓ ← →). El ciclo es right → up → down → left → right y el modo inicial es "right" (dano base, un solo objetivo).
+  - **Click derecho** (usar el item): **cambia de modo**. El modo actual se ve en el **action bar con una flecha** (↑ ↓ ← →), sin texto. El ciclo es right → up → down → left → right y el modo inicial es "right" (dano base, un solo objetivo).
   - **Solo un tajo a la vez**: mientras dura, el jugador lleva **debilidad 10 sin particulas** y no puede encadenar otro. Las 4 animaciones duran lo mismo (1,1667 s), asi que la debilidad cubre el tajo entero.
 - **El dano sale en el fotograma de impacto de cada animacion**: up **0,50 s**, down **0,30 s**, left **0,50 s** y right **0,60 s**.
 - **Estadisticas por modo**, sobre el dano del sable (cobre 6, hierro 7, diamante 8):
